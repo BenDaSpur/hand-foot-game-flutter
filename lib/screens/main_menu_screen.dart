@@ -835,10 +835,82 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Future<void> _openAndroidClosedTesting() async {
-    await _openExternalLink(
-      Uri.parse(ProjectLinks.androidClosedTestingOptIn),
-      errorMessage: 'Could not open Android beta signup. Try again later.',
+    if (!mounted) {
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: BalatroTheme.cardBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: BalatroTheme.neonGreen.withValues(alpha: 0.3),
+          ),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.android, color: BalatroTheme.neonGreen),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Join Android beta',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Closed testing requires joining our Google Group first. '
+          'After you join, open the Play opt-in link to install.\n\n'
+          '1. Join the Google Group\n'
+          '2. Then get the app on Google Play',
+          style: TextStyle(color: Colors.white70, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'optIn'),
+            child: Text(
+              "I've joined — get the app",
+              style: TextStyle(
+                color: BalatroTheme.neonBlue.withValues(alpha: 0.9),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'group'),
+            child: const Text(
+              '1. Join group',
+              style: TextStyle(color: BalatroTheme.neonGreen),
+            ),
+          ),
+        ],
+      ),
     );
+
+    if (!mounted || action == null) {
+      return;
+    }
+    if (action == 'group') {
+      await _openExternalLink(
+        Uri.parse(ProjectLinks.androidClosedTestingGroup),
+        errorMessage: 'Could not open the Google Group. Try again later.',
+      );
+      return;
+    }
+    if (action == 'optIn') {
+      await _openExternalLink(
+        Uri.parse(ProjectLinks.androidClosedTestingOptIn),
+        errorMessage: 'Could not open Android beta signup. Try again later.',
+      );
+    }
   }
 
   Future<void> _openExternalLink(
