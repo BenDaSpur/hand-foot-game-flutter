@@ -30,9 +30,34 @@ void main() {
     expect(find.text('Join Android beta'), findsNothing);
   });
 
-  testWidgets('main menu Join Android beta launches Play opt-in URL', (
+  testWidgets('Join Android beta opens group-first dialog', (
     WidgetTester tester,
   ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BalatroTheme.darkTheme,
+        home: MainMenuScreen(
+          showAndroidBeta: true,
+          urlLauncher: (_) async => true,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1. Join group'), findsOneWidget);
+    expect(find.text("I've joined — get the app"), findsOneWidget);
+    expect(
+      find.textContaining('joining our Google Group first'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Join group opens Google Group URL', (WidgetTester tester) async {
     Uri? launchedUri;
     var launchCalls = 0;
 
@@ -51,40 +76,74 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Join Android beta'), findsOneWidget);
+    await tester.ensureVisible(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('1. Join group'));
+    await tester.pumpAndSettle();
+
+    expect(launchCalls, 1);
+    expect(launchedUri, Uri.parse(ProjectLinks.androidClosedTestingGroup));
+  });
+
+  testWidgets("I've joined opens Play opt-in URL", (WidgetTester tester) async {
+    Uri? launchedUri;
+    var launchCalls = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BalatroTheme.darkTheme,
+        home: MainMenuScreen(
+          showAndroidBeta: true,
+          urlLauncher: (uri) async {
+            launchCalls++;
+            launchedUri = uri;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
 
     await tester.ensureVisible(find.text('Join Android beta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Join Android beta'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("I've joined — get the app"));
+    await tester.pumpAndSettle();
 
     expect(launchCalls, 1);
     expect(launchedUri, Uri.parse(ProjectLinks.androidClosedTestingOptIn));
   });
 
-  testWidgets(
-    'main menu Join Android beta tap does not crash when launch fails',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: BalatroTheme.darkTheme,
-          home: MainMenuScreen(
-            showAndroidBeta: true,
-            urlLauncher: (_) async => false,
-          ),
+  testWidgets('Join group tap does not crash when launch fails', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BalatroTheme.darkTheme,
+        home: MainMenuScreen(
+          showAndroidBeta: true,
+          urlLauncher: (_) async => false,
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      await tester.ensureVisible(find.text('Join Android beta'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Join Android beta'));
-      await tester.pump();
+    await tester.ensureVisible(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join Android beta'));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.text('Could not open Android beta signup. Try again later.'),
-        findsOneWidget,
-      );
-    },
-  );
+    await tester.tap(find.text('1. Join group'));
+    await tester.pump();
+
+    expect(
+      find.text('Could not open the Google Group. Try again later.'),
+      findsOneWidget,
+    );
+  });
 }
