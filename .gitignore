@@ -47,6 +47,11 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Android upload signing (local only — never commit)
+android/key.properties
+android/app/upload-keystore.jks
+**/*.jks
+**/*.keystore
 
 .env
 
