@@ -1,4 +1,4 @@
-package com.example.hand_foot_game_flutter
+package com.spurlockapp.handfootgame
 
 import io.flutter.embedding.android.FlutterActivity
 
