@@ -12,6 +12,14 @@ abstract final class ProjectLinks {
   static const String iosAppStore =
       'https://apps.apple.com/us/app/hand-foot-card-game/id6802127614';
 
+  /// Google Play closed testing opt-in (join via Google Group first if prompted).
+  static const String androidClosedTestingOptIn =
+      'https://play.google.com/apps/testing/com.spurlockapp.handfootgame';
+
+  /// Closed testing Google Group (testers must be members to install).
+  static const String androidClosedTestingGroup =
+      'https://groups.google.com/g/handfoot-testing';
+
   static const String privacyPolicy = '$playOnline/privacy.html';
 
   static const String appAdsTxt = '$playOnline/app-ads.txt';

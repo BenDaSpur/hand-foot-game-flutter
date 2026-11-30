@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -62,8 +63,13 @@ abstract final class _MenuButtonLayout {
 }
 
 class MainMenuScreen extends StatefulWidget {
-  const MainMenuScreen({super.key, this.urlLauncher, bool? isWeb})
-    : isWeb = isWeb ?? kIsWeb;
+  const MainMenuScreen({
+    super.key,
+    this.urlLauncher,
+    bool? isWeb,
+    bool? showAndroidBeta,
+  }) : isWeb = isWeb ?? kIsWeb,
+       _showAndroidBetaOverride = showAndroidBeta;
 
   /// Optional launcher override for tests. Defaults to [launchUrl].
   final Future<bool> Function(Uri uri)? urlLauncher;
@@ -71,6 +77,14 @@ class MainMenuScreen extends StatefulWidget {
   /// Whether web-only links (iOS App Store, PWA install) are shown.
   /// Defaults to [kIsWeb]; override in tests.
   final bool isWeb;
+
+  final bool? _showAndroidBetaOverride;
+
+  /// Whether the Android closed-testing CTA is shown (web + Android).
+  /// Defaults based on platform; override in tests.
+  bool get showAndroidBeta =>
+      _showAndroidBetaOverride ??
+      (isWeb || (!kIsWeb && defaultTargetPlatform == TargetPlatform.android));
 
   @override
   State<MainMenuScreen> createState() => _MainMenuScreenState();
@@ -455,6 +469,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                                 _buildInfoButton(),
                                 const SizedBox(height: 16),
                                 _buildGitHubButton(),
+                                if (widget.showAndroidBeta) ...[
+                                  const SizedBox(height: 16),
+                                  _buildAndroidBetaButton(),
+                                ],
                                 if (widget.isWeb) ...[
                                   const SizedBox(height: 16),
                                   _buildIosAppStoreButton(),
@@ -816,6 +834,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
+  Future<void> _openAndroidClosedTesting() async {
+    await _openExternalLink(
+      Uri.parse(ProjectLinks.androidClosedTestingOptIn),
+      errorMessage: 'Could not open Android beta signup. Try again later.',
+    );
+  }
+
   Future<void> _openExternalLink(
     Uri uri, {
     required String errorMessage,
@@ -849,6 +874,30 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  Widget _buildAndroidBetaButton() {
+    return TextButton(
+      onPressed: _openAndroidClosedTesting,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.android,
+            color: BalatroTheme.neonGreen.withValues(alpha: 0.85),
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Join Android beta',
+            style: TextStyle(
+              color: BalatroTheme.neonGreen.withValues(alpha: 0.85),
+              fontSize: 14,
+            ),
+          ),
+        ],
       ),
     );
   }
