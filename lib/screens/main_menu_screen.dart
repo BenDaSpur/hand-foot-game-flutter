@@ -877,11 +877,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'optIn'),
-            child: Text(
+            child: const Text(
               "I've joined — get the app",
-              style: TextStyle(
-                color: BalatroTheme.neonBlue.withValues(alpha: 0.9),
-              ),
+              style: TextStyle(color: BalatroTheme.primaryText),
             ),
           ),
           TextButton(
