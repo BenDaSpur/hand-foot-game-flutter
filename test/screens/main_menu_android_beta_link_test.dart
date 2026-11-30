@@ -5,9 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hand_foot_game_flutter/config/project_links.dart';
 import 'package:hand_foot_game_flutter/screens/main_menu_screen.dart';
+import 'package:hand_foot_game_flutter/services/learn_to_play_preferences.dart';
 import 'package:hand_foot_game_flutter/theme/balatro_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({
+      LearnToPlayPreferences.offerDismissedKey: true,
+    });
+  });
+
   testWidgets('main menu hides Android beta link when disabled', (
     WidgetTester tester,
   ) async {
