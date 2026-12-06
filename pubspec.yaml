@@ -33,7 +33,7 @@ dependencies:
   url_launcher: ^6.3.3
   web: ^1.1.2
   google_mobile_ads: ^9.2.0
-  material_ui: ^1.11.1
+  material_ui: ^1.12.0
   cupertino_ui: ^1.1.7
   foldable: ^1.0.5
 
