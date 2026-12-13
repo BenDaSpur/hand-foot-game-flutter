@@ -24,7 +24,7 @@ dependencies:
   firebase_analytics: ^13.1.0
   device_info_plus: ^13.3.0
   package_info_plus: ^10.2.2
-  uuid: ^4.5.3
+  uuid: ^4.7.0
   connectivity_plus: ^7.3.2
   google_fonts: ^9.0.0
   flutter_svg: ^2.5.1
@@ -32,9 +32,9 @@ dependencies:
   audioplayers: ^6.8.1
   url_launcher: ^6.3.3
   web: ^1.1.2
-  google_mobile_ads: ^9.2.0
-  material_ui: ^1.11.1
-  cupertino_ui: ^1.1.7
+  google_mobile_ads: ^9.3.0
+  material_ui: ^1.13.0
+  cupertino_ui: ^1.1.8
   foldable: ^1.0.5
 
 dev_dependencies:
