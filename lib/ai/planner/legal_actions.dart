@@ -156,6 +156,7 @@ class LegalActionGenerator {
         .where((addition) => !BotMeldAnalyzer.isHardBlockedAddition(addition))
         .where((addition) => BotEndGameManager.isSafeAddToMeld(bot, addition))
         .where((addition) => !_spendsReservedWild(bot, addition))
+        .where((addition) => !_wastesFootWild(bot, addition))
         .where(
           (addition) =>
               forceSpendKeys ||
@@ -290,6 +291,17 @@ class LegalActionGenerator {
     final meld = addition['meld'] as Meld;
     final finishesBook = meld.cards.length == GameConfig.bookSize - 1;
     return !finishesBook && _dipsIntoWildReserve(bot, [card]);
+  }
+
+  /// On the foot, a wild on a finished book scores its face value. The same
+  /// wild on an unfinished pile can be the card that makes the next book.
+  bool _wastesFootWild(Player bot, Map<String, dynamic> addition) {
+    final card = addition['card'] as PlayingCard;
+    final meld = addition['meld'] as Meld;
+    return bot.hasPickedUpFoot &&
+        card.isWild &&
+        meld.isBook &&
+        bot.melds.any((other) => !other.isBook && other.canAddCard(card));
   }
 
   bool _isDumpingFoot(Player bot) =>
