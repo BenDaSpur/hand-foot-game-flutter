@@ -1,0 +1,5 @@
+tags:
+  bot_simulation_large:
+    skip: >-
+      Manual tuning run. See test/simulation/bot_simulation_test.dart for the
+      command.
