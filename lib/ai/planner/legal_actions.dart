@@ -53,7 +53,6 @@ class LegalActionGenerator {
     required CardRank? liveTop,
     required bool forceSpendKeys,
     required bool emptyHandPile,
-    bool allowWildFreeze = false,
     Set<CardRank> extraProtectedRanks = const <CardRank>{},
     Set<CardRank> extraFeedRanks = const <CardRank>{},
   }) {
@@ -74,7 +73,6 @@ class LegalActionGenerator {
           context,
           liveKeyRanks: liveKeyRanks,
           forceSpendKeys: forceSpendKeys,
-          allowWildFreeze: allowWildFreeze,
           extraProtectedRanks: extraProtectedRanks,
           extraFeedRanks: extraFeedRanks,
         );
@@ -371,7 +369,6 @@ class LegalActionGenerator {
     BotGameContext context, {
     required Set<CardRank> liveKeyRanks,
     required bool forceSpendKeys,
-    required bool allowWildFreeze,
     Set<CardRank> extraProtectedRanks = const <CardRank>{},
     Set<CardRank> extraFeedRanks = const <CardRank>{},
   }) {
@@ -408,7 +405,6 @@ class LegalActionGenerator {
       extraProtectedRanks: forceSpendKeys ? null : liveKeyRanks,
       holdRanks: extraProtectedRanks.isEmpty ? null : extraProtectedRanks,
       extraFeedRanks: extraFeedRanks.isEmpty ? null : extraFeedRanks,
-      allowWildFreeze: allowWildFreeze,
     );
     return [
       LegalCandidate(

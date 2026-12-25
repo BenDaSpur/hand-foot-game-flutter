@@ -376,14 +376,6 @@ class BotConfig {
   /// discard 4–8 first at every hand size.
   static const int stuckLowSingletonDiscardBonus = 160;
 
-  /// Prefer freezing the pile with a wild when the human can unlock and the
-  /// bot cannot. Must beat a played-down 4–8 singleton
-  /// (base ~45 + [stuckLowSingletonDiscardBonus]) so the freeze actually
-  /// wins, and stay under [threesPriority] so penalty 3s still go first.
-  /// Humans discarded wilds on ~10% of discards in 2026.10-playdown-books;
-  /// bots were at 2.4%.
-  static const int wildFreezeDiscardBonus = 260;
-
   /// Extra scorer weight for adds that grow a 4–6 card pile toward a book
   /// when the bot is already on foot with fewer than two books (analytics
   /// 2026.10-force-foot: humans ~3.8 books, bots ~1.9 — raise catch-up).
@@ -416,7 +408,7 @@ class BotConfig {
   static const int onFootMissingBookMeldCap = 4;
 
   /// Bump when bot AI logic changes — stored on analytics docs for cross-version analysis.
-  static const String botAiVersion = '2026.11-foot-and-out';
+  static const String botAiVersion = '2026.12-unstick-hand-pile';
 
   // Prevent instantiation
   BotConfig._();

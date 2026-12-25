@@ -28,14 +28,10 @@ class BotDiscardAnalyzer {
   ///
   /// Wilds are only spendable once the hand is down to
   /// [BotConfig.wildDiscardDesperationHandSize], and never while the bot is in
-  /// foot still missing a required go-out book. [allowWildFreeze] lets the
-  /// planner freeze a farm the human can take and the bot cannot.
-  static bool shouldProtectWilds(Player bot, {bool allowWildFreeze = false}) {
+  /// foot still missing a required go-out book.
+  static bool shouldProtectWilds(Player bot) {
     if (mustProtectWildsInFoot(bot)) {
       return true;
-    }
-    if (allowWildFreeze) {
-      return false;
     }
     return bot.currentHand.length > BotConfig.wildDiscardDesperationHandSize;
   }
@@ -52,7 +48,6 @@ class BotDiscardAnalyzer {
     Set<CardRank>? extraProtectedRanks,
     Set<CardRank>? holdRanks,
     Set<CardRank>? extraFeedRanks,
-    bool allowWildFreeze = false,
   }) {
     if (bot.currentHand.isEmpty) {
       throw StateError('Cannot discard from empty hand');
@@ -62,7 +57,7 @@ class BotDiscardAnalyzer {
     // opponent-feed penalties stack past -400, so a merely-discouraged wild
     // still wins the sort whenever every natural matches an opponent meld.
     var candidates = bot.currentHand;
-    if (shouldProtectWilds(bot, allowWildFreeze: allowWildFreeze)) {
+    if (shouldProtectWilds(bot)) {
       final nonWilds = candidates.where((card) => !card.isWild).toList();
       if (nonWilds.isNotEmpty) {
         candidates = nonWilds;
@@ -82,7 +77,6 @@ class BotDiscardAnalyzer {
         extraProtectedRanks: extraProtectedRanks,
         holdRanks: holdRanks,
         extraFeedRanks: extraFeedRanks,
-        allowWildFreeze: allowWildFreeze,
       );
     }
 
@@ -104,7 +98,6 @@ class BotDiscardAnalyzer {
     Set<CardRank>? extraProtectedRanks,
     Set<CardRank>? holdRanks,
     Set<CardRank>? extraFeedRanks,
-    bool allowWildFreeze = false,
   }) {
     int score = 0;
 
@@ -314,10 +307,6 @@ class BotDiscardAnalyzer {
         !card.isThree &&
         !card.isWild) {
       score -= BotConfig.liveTopKeyHoldExtraPenalty;
-    }
-
-    if (allowWildFreeze && card.isWild && !gameState.discardPileFrozen) {
-      score += BotConfig.wildFreezeDiscardBonus;
     }
 
     // Played down: humans discard 4–8 singletons and unlock the 9–Q bots
