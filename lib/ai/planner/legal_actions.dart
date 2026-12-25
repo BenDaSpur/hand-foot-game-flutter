@@ -11,6 +11,7 @@ import '../bot_end_game_manager.dart';
 import '../bot_game_context.dart';
 import '../bot_meld_analyzer.dart';
 import 'competitive_policy.dart';
+import 'pile_exit.dart';
 
 /// Kinds of legal actions the planner can score.
 enum LegalActionKind {
@@ -141,6 +142,13 @@ class LegalActionGenerator {
         }
       }
       return actions;
+    }
+
+    if (!bot.hasPickedUpFoot) {
+      final exit = PileExit.nextPlay(bot);
+      if (exit != null) {
+        return [exit];
+      }
     }
 
     final additions = meldAnalyzer
