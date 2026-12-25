@@ -538,6 +538,10 @@ class LegalActionGenerator {
     if (emptyHandPile && bot.bookCount >= 1) {
       return false;
     }
+    // A big hand cannot reach the foot one discard at a time.
+    if (bot.currentHand.length > BotConfig.handPileForceFootMaxHand) {
+      return false;
+    }
     return _projectsPastRankCap(
       bot,
       incomingMelds: incomingMelds,
