@@ -121,6 +121,33 @@ void main() {
       expect(gameState.phase, isNot(GamePhase.playing));
     });
 
+    testWidgets('bot stops acting once its final turn ends the game', (
+      tester,
+    ) async {
+      final gameState = gameController.gameState;
+      _setupBotToGoOut(botPlayer);
+      botPlayer.score = 9000;
+      botPlayer.foot.addAll(const [
+        PlayingCard(suit: Suit.spades, rank: CardRank.three),
+        PlayingCard(suit: Suit.clubs, rank: CardRank.three),
+        PlayingCard(suit: Suit.spades, rank: CardRank.three),
+      ]);
+      gameState
+        ..turnPhase = TurnPhase.discard
+        ..hasDrawnFromDeck = true
+        ..finalTurnPhaseActive = true
+        ..playerWhoWentOutIndex = 0
+        ..playersAwaitingFinalTurn.add(1);
+
+      final turn = turnManager.processBotTurn(botPlayer);
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+      await turn;
+
+      expect(gameState.phase, GamePhase.gameEnd);
+      expect(botPlayer.currentHand, hasLength(2));
+    });
+
     test('error decision recovers by completing turn instead of failing', () {
       botPlayer.dealHand([
         const PlayingCard(suit: Suit.hearts, rank: CardRank.five),

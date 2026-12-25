@@ -363,9 +363,9 @@ class BotTurnManager {
           break;
         }
 
-        // Check for round end
-        if (gameController.gameState.phase == GamePhase.roundEnd) {
-          DebugLogger.debug('Round ended during bot turn');
+        // Check for round or game end
+        if (gameController.gameState.phase != GamePhase.playing) {
+          DebugLogger.debug('Round or game ended during bot turn');
           onStateChanged();
           await Future.delayed(const Duration(milliseconds: _phaseDelayMs));
           break;
