@@ -308,7 +308,6 @@ void main() {
 
         final combination = meldAnalyzer.findBestPlayDownCombination(
           botPlayer,
-          gameController,
           60, // Requirement
         );
 

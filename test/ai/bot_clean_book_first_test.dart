@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hand_foot_game_flutter/ai/bot_config.dart';
 import 'package:hand_foot_game_flutter/ai/bot_end_game_manager.dart';
 import 'package:hand_foot_game_flutter/ai/bot_meld_analyzer.dart';
 import 'package:hand_foot_game_flutter/ai/bot_personality.dart';
@@ -62,10 +61,6 @@ void main() {
       botPlayer.hasPlayedDown = true;
       botPlayer.hasPickedUpFoot = true;
       gameController.gameState.currentPlayerIndex = 1;
-    });
-
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
     });
 
     test(

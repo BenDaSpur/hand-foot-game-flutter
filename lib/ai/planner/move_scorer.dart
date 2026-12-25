@@ -116,6 +116,7 @@ class MoveScorer {
           }
           if (!waiveHandPileCapPenalty &&
               !bot.hasPickedUpFoot &&
+              handSize <= BotConfig.handPileForceFootMaxHand &&
               bot.melds.length >= BotConfig.handPileNewMeldCap) {
             value -= _MoveScores.handPileExtraMeldPenalty;
           }

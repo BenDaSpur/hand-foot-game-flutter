@@ -228,11 +228,7 @@ class AppleSituationBrief {
       return null;
     }
     final requirement = controller.gameState.playDownRequirement;
-    final combo = meldAnalyzer.findBestPlayDownCombination(
-      bot,
-      controller,
-      requirement,
-    );
+    final combo = meldAnalyzer.findBestPlayDownCombination(bot, requirement);
     final available = meldAnalyzer.calculateTotalMeldValue(combo);
     final gap = requirement - available;
     return {

@@ -167,9 +167,5 @@ void main() {
       expect(botAI.shouldCompleteHandPileForFoot(bot, context()), isFalse);
       expect(botAI.shouldRushHandToFoot(bot, context()), isFalse);
     });
-
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-    });
   });
 }

@@ -28,7 +28,7 @@ void main() {
       gameController.gameState.hasDrawnFromDeck = true;
     });
 
-    test('discards toward the foot when the human is on foot and a clean lane exists', () {
+    test('melds aggressively when human is on foot instead of holding', () {
       human.hasPickedUpFoot = true;
       // >5 foot cards avoids _isCompetitivelyThreatened "close to going out".
       human.dealFoot([
@@ -75,7 +75,8 @@ void main() {
 
       final decision = botAI.makeDecision(bot, gameController);
 
-      expect(decision.action, 'noMeld');
+      expect(decision.action, isNot('noMeld'));
+      expect(decision.action, anyOf('createMeld', 'createMultipleMelds'));
     });
   });
 }

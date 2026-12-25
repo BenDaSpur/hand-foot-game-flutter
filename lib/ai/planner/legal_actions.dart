@@ -11,6 +11,7 @@ import '../bot_end_game_manager.dart';
 import '../bot_game_context.dart';
 import '../bot_meld_analyzer.dart';
 import 'competitive_policy.dart';
+import 'pile_exit.dart';
 
 /// Kinds of legal actions the planner can score.
 enum LegalActionKind {
@@ -52,7 +53,6 @@ class LegalActionGenerator {
     required CardRank? liveTop,
     required bool forceSpendKeys,
     required bool emptyHandPile,
-    bool allowWildFreeze = false,
     Set<CardRank> extraProtectedRanks = const <CardRank>{},
     Set<CardRank> extraFeedRanks = const <CardRank>{},
   }) {
@@ -73,7 +73,6 @@ class LegalActionGenerator {
           context,
           liveKeyRanks: liveKeyRanks,
           forceSpendKeys: forceSpendKeys,
-          allowWildFreeze: allowWildFreeze,
           extraProtectedRanks: extraProtectedRanks,
           extraFeedRanks: extraFeedRanks,
         );
@@ -121,7 +120,7 @@ class LegalActionGenerator {
     }
 
     if (!bot.hasPlayedDown) {
-      final combo = _playDownComboPreservingKeys(bot, controller, context);
+      final combo = _playDownComboPreservingKeys(bot, context);
       if (combo.isNotEmpty &&
           BotEndGameManager.isSafeCreateMultipleMelds(bot, combo)) {
         if (combo.length == 1) {
@@ -143,10 +142,18 @@ class LegalActionGenerator {
       return actions;
     }
 
-    final additions = meldAnalyzer
+    if (!bot.hasPickedUpFoot) {
+      final exit = PileExit.nextPlay(bot);
+      if (exit != null) {
+        return [exit];
+      }
+    }
+
+    final eligibleAdditions = meldAnalyzer
         .findCardsToAddToExistingMelds(bot, controller)
         .where((addition) => !BotMeldAnalyzer.isHardBlockedAddition(addition))
         .where((addition) => BotEndGameManager.isSafeAddToMeld(bot, addition))
+        .where((addition) => !_spendsReservedWild(bot, addition))
         .where(
           (addition) =>
               forceSpendKeys ||
@@ -158,21 +165,16 @@ class LegalActionGenerator {
               ),
         )
         .toList();
-    final onHandPile = bot.hasPlayedDown && !bot.hasPickedUpFoot;
-    final additionPool = onHandPile
-        ? additions
-              .where((addition) => _keepsHandPileAddition(bot, addition))
-              .toList()
-        : additions;
-    if (additionPool.isNotEmpty) {
+    final additions = _withoutWastedFootWilds(bot, eligibleAdditions);
+    if (additions.isNotEmpty) {
       actions.add(
         LegalCandidate(
           decision: BotDecision(
             action: 'addToMeld',
             data: _chooseBookBuildingAddition(
               bot,
-              additionPool,
-              preferFinishedBook: onHandPile,
+              additions,
+              preferFinishedBook: !bot.hasPickedUpFoot,
             ),
           ),
           kind: LegalActionKind.addToMeld,
@@ -185,21 +187,14 @@ class LegalActionGenerator {
     if (!forceSpendKeys) {
       possible = _filterLiveKeyMelds(bot, possible, liveTop);
     }
-    // Drop creates the foot filter would reject before findBestMeld picks
-    // one. A high-point ace extension otherwise hides a fours group that
-    // finishes a book.
-    final dumpFoot = bot.hasPickedUpFoot && bot.canGoOutWithBooks;
     possible = possible
-        .where(
-          (meld) => _keepsNewRank(
-            bot,
-            meld,
-            playDownRequirement: context.playDownRequirement,
-            onHandPile: onHandPile,
-            dumpFoot: dumpFoot,
-          ),
-        )
+        .where((meld) => !_dipsIntoWildReserve(bot, [meld]))
         .toList();
+    if (_isDumpingFoot(bot)) {
+      possible = possible
+          .where((meld) => _leavesAtMostOne(bot, meld.length))
+          .toList();
+    }
     List<PlayingCard>? createMeld;
     if (possible.isNotEmpty) {
       final best = meldAnalyzer.findBestMeld(
@@ -253,263 +248,84 @@ class LegalActionGenerator {
       emptyHandPile: emptyHandPile,
     );
 
-    return _filterFootAndOutMelds(
-      bot,
-      actions,
-      playDownRequirement: context.playDownRequirement,
-    );
+    return _withoutNewRanksWhileDumpingFoot(bot, actions);
   }
 
-  /// After play-down, stop opening short ranks and stop padding piles that
-  /// are not a book, a near-book, or the missing clean/dirty lane. On foot
-  /// with both go-out books, do not open another rank unless it leaves at
-  /// most one card (the go-out discard).
-  ///
-  /// Analytics 2026.10-playdown-books: 30% of finished bots were down and
-  /// never reached the foot, with ~6.8 melds and 2.1 books. Humans reached
-  /// the foot 98% of the time and finished with ~4 books.
-  List<LegalCandidate> _filterFootAndOutMelds(
+  /// With both go-out books on the foot, another rank only delays going out
+  /// unless playing it leaves at most the final discard.
+  List<LegalCandidate> _withoutNewRanksWhileDumpingFoot(
     Player bot,
-    List<LegalCandidate> actions, {
-    required int playDownRequirement,
-  }) {
-    final onHandPile = bot.hasPlayedDown && !bot.hasPickedUpFoot;
-    final dumpFoot = bot.hasPickedUpFoot && bot.canGoOutWithBooks;
-    if (!onHandPile && !dumpFoot) {
+    List<LegalCandidate> actions,
+  ) {
+    if (!_isDumpingFoot(bot)) {
       return actions;
     }
-    return actions
-        .where(
-          (candidate) => _keepsFootAndOutMeld(
-            bot,
-            candidate,
-            playDownRequirement: playDownRequirement,
-            onHandPile: onHandPile,
-            dumpFoot: dumpFoot,
-          ),
-        )
+    return actions.where((candidate) {
+      final data = candidate.decision.data;
+      if (candidate.kind != LegalActionKind.maximalBurst ||
+          data is! List<List<PlayingCard>>) {
+        return true;
+      }
+      return _leavesAtMostOne(
+        bot,
+        data.fold<int>(0, (sum, meld) => sum + meld.length),
+      );
+    }).toList();
+  }
+
+  /// Off the foot, the last wilds are worth more in hand: they turn a later
+  /// pair into a meld, which is usually what completes an exit. A finished book
+  /// is worth the wild, so only plays short of a book count against the reserve.
+  bool _dipsIntoWildReserve(Player bot, List<List<PlayingCard>> plays) {
+    if (bot.hasPickedUpFoot) {
+      return false;
+    }
+    int wildsIn(Iterable<PlayingCard> cards) =>
+        cards.where((card) => card.isWild).length;
+    final spent = wildsIn(plays.expand((play) => play));
+    final spentShortOfBook = wildsIn(
+      plays
+          .where((play) => play.length < GameConfig.bookSize)
+          .expand((play) => play),
+    );
+    return spentShortOfBook > 0 &&
+        wildsIn(bot.currentHand) - spent < BotConfig.handPileWildReserve;
+  }
+
+  bool _spendsReservedWild(Player bot, Map<String, dynamic> addition) {
+    final card = addition['card'] as PlayingCard;
+    final meld = addition['meld'] as Meld;
+    final finishesBook = meld.cards.length == GameConfig.bookSize - 1;
+    return !finishesBook &&
+        _dipsIntoWildReserve(bot, [
+          [card],
+        ]);
+  }
+
+  /// On the foot, a wild on a finished book scores its face value. The same
+  /// wild on an unfinished pile can be the card that makes the next book.
+  List<Map<String, dynamic>> _withoutWastedFootWilds(
+    Player bot,
+    List<Map<String, dynamic>> additions,
+  ) {
+    bool isWild(Map<String, dynamic> addition) =>
+        (addition['card'] as PlayingCard).isWild;
+    bool isOnBook(Map<String, dynamic> addition) =>
+        (addition['meld'] as Meld).isBook;
+    if (!bot.hasPickedUpFoot ||
+        !additions.any((addition) => isWild(addition) && !isOnBook(addition))) {
+      return additions;
+    }
+    return additions
+        .where((addition) => !isWild(addition) || !isOnBook(addition))
         .toList();
   }
 
-  bool _keepsFootAndOutMeld(
-    Player bot,
-    LegalCandidate candidate, {
-    required int playDownRequirement,
-    required bool onHandPile,
-    required bool dumpFoot,
-  }) {
-    switch (candidate.kind) {
-      case LegalActionKind.createMeld:
-        return _keepsNewRank(
-          bot,
-          candidate.decision.data is List<PlayingCard>
-              ? candidate.decision.data as List<PlayingCard>
-              : const <PlayingCard>[],
-          playDownRequirement: playDownRequirement,
-          onHandPile: onHandPile,
-          dumpFoot: dumpFoot,
-        );
-      case LegalActionKind.maximalBurst:
-        {
-          final melds = candidate.decision.data is List<List<PlayingCard>>
-              ? candidate.decision.data as List<List<PlayingCard>>
-              : const <List<PlayingCard>>[];
-          final used = melds.fold<int>(0, (sum, meld) => sum + meld.length);
-          if (_leavesAtMostOne(bot, used)) {
-            return true;
-          }
-          if (dumpFoot) {
-            return false;
-          }
-          return melds.every(
-            (meld) => _keepsNewRank(
-              bot,
-              meld,
-              playDownRequirement: playDownRequirement,
-              onHandPile: onHandPile,
-              dumpFoot: dumpFoot,
-              cardsUsedOverride: used,
-            ),
-          );
-        }
-      case LegalActionKind.addToMeld:
-        if (dumpFoot) {
-          return true;
-        }
-        if (!onHandPile) {
-          return true;
-        }
-        return _keepsHandPileAddition(bot, candidate.decision.data);
-      case LegalActionKind.noMeld:
-      case LegalActionKind.playDown:
-      case LegalActionKind.drawDeck:
-      case LegalActionKind.drawDiscard:
-      case LegalActionKind.goOut:
-      case LegalActionKind.endTurn:
-      case LegalActionKind.discard:
-      case LegalActionKind.error:
-        return true;
-    }
-  }
-
-  bool _keepsNewRank(
-    Player bot,
-    List<PlayingCard> meld, {
-    required int playDownRequirement,
-    required bool onHandPile,
-    required bool dumpFoot,
-    int? cardsUsedOverride,
-  }) {
-    if (meld.isEmpty) {
-      return false;
-    }
-    final used = cardsUsedOverride ?? meld.length;
-    if (_leavesAtMostOne(bot, used)) {
-      return true;
-    }
-    if (dumpFoot) {
-      return false;
-    }
-    if (!onHandPile) {
-      return true;
-    }
-    if (!_isNewRank(bot, meld)) {
-      // createMeld of an existing rank is executed as an add. A 3-card
-      // group must not pad a short pile that a one-card add would refuse.
-      return _keepsSameRankExtension(bot, meld);
-    }
-    if (meld.length >= GameConfig.bookSize) {
-      return true;
-    }
-    if (!_isMissingLaneCreate(bot, meld)) {
-      return false;
-    }
-    if (playDownRequirement >= BotConfig.lateRoundWidePlayDownRequirement &&
-        !_newRankCanReachBook(bot, meld)) {
-      return false;
-    }
-    return true;
-  }
+  bool _isDumpingFoot(Player bot) =>
+      bot.hasPickedUpFoot && bot.canGoOutWithBooks;
 
   bool _leavesAtMostOne(Player bot, int cardsUsed) {
     return cardsUsed > 0 && bot.currentHand.length - cardsUsed <= 1;
-  }
-
-  bool _isNewRank(Player bot, List<PlayingCard> meld) {
-    final rank = _naturalRank(meld);
-    if (rank == null) {
-      return false;
-    }
-    return !bot.melds.any((existing) => existing.rank == rank);
-  }
-
-  bool _isMissingLaneCreate(Player bot, List<PlayingCard> meld) {
-    final isClean = !meld.any((card) => card.isWild);
-    if (!bot.hasCleanBook && isClean && !_hasIncompleteCleanLane(bot)) {
-      return true;
-    }
-    if (bot.hasCleanBook &&
-        !bot.hasDirtyBook &&
-        !isClean &&
-        !_hasIncompleteDirtyLane(bot)) {
-      return true;
-    }
-    return false;
-  }
-
-  /// A new rank can become a book from cards already in hand.
-  bool _newRankCanReachBook(Player bot, List<PlayingCard> meld) {
-    if (meld.length >= GameConfig.bookSize - 1) {
-      return true;
-    }
-    final rank = _naturalRank(meld);
-    if (rank == null) {
-      return false;
-    }
-    final naturals = bot.currentHand
-        .where((card) => !card.isWild && !card.isThree && card.rank == rank)
-        .length;
-    return naturals >= GameConfig.bookSize;
-  }
-
-  /// Hand-pile adds: finish a book, feed the missing clean/dirty lane, or
-  /// (above the force-foot window) grow a pile that is already 4+ cards.
-  /// Short side piles in the 1–8 card window are discarded toward the foot.
-  bool _keepsHandPileAddition(Player bot, Object? data) {
-    if (data is! Map<String, dynamic>) {
-      return false;
-    }
-    final card = data['card'];
-    final index = data['meldIndex'];
-    if (card is! PlayingCard || index is! int) {
-      return false;
-    }
-    if (index < 0 || index >= bot.melds.length) {
-      return false;
-    }
-    final meld = bot.melds[index];
-    final size = meld.cards.length;
-    // Adding this card leaves 0–1, so the discard can empty the hand pile
-    // this turn. Two kings on a short dirty pile are that case.
-    if (_leavesAtMostOne(bot, 1)) {
-      return true;
-    }
-    if (size < GameConfig.bookSize && size + 1 >= GameConfig.bookSize) {
-      return true;
-    }
-    if (_additionFeedsMissingLane(bot, meld, card)) {
-      return true;
-    }
-    if (bot.currentHand.length > BotConfig.handPileForceFootMaxHand &&
-        size >= 4 &&
-        size < GameConfig.bookSize) {
-      return true;
-    }
-    return false;
-  }
-
-  /// Same keep rules as [_keepsHandPileAddition], using the pile size after
-  /// every card in a same-rank create lands on the existing meld.
-  bool _keepsSameRankExtension(Player bot, List<PlayingCard> meld) {
-    final rank = _naturalRank(meld);
-    if (rank == null) {
-      return false;
-    }
-    final index = bot.melds.indexWhere((existing) => existing.rank == rank);
-    if (index < 0) {
-      return true;
-    }
-    final existing = bot.melds[index];
-    if (!meld.every(existing.canAddCard)) {
-      return false;
-    }
-    final size = existing.cards.length;
-    final projected = size + meld.length;
-    if (size < GameConfig.bookSize && projected >= GameConfig.bookSize) {
-      return true;
-    }
-    if (meld.any((card) => _additionFeedsMissingLane(bot, existing, card))) {
-      return true;
-    }
-    if (bot.currentHand.length > BotConfig.handPileForceFootMaxHand &&
-        size >= 4 &&
-        size < GameConfig.bookSize) {
-      return true;
-    }
-    return false;
-  }
-
-  bool _additionFeedsMissingLane(Player bot, Meld meld, PlayingCard card) {
-    final naturalOnly = !meld.cards.any((held) => held.isWild);
-    if (!bot.hasCleanBook && naturalOnly && !card.isWild) {
-      return true;
-    }
-    if (bot.hasCleanBook &&
-        !bot.hasDirtyBook &&
-        (!naturalOnly || card.isWild)) {
-      return true;
-    }
-    return false;
   }
 
   void _addMaximalBurstCandidate(
@@ -531,6 +347,9 @@ class LegalActionGenerator {
     }
     final filtered = BotMeldAnalyzer.filterCleanLaneMeldCandidates(bot, combo);
     if (filtered.length < 2) {
+      return;
+    }
+    if (_dipsIntoWildReserve(bot, filtered)) {
       return;
     }
     if (!BotEndGameManager.isSafeCreateMultipleMelds(bot, filtered)) {
@@ -569,7 +388,6 @@ class LegalActionGenerator {
     BotGameContext context, {
     required Set<CardRank> liveKeyRanks,
     required bool forceSpendKeys,
-    required bool allowWildFreeze,
     Set<CardRank> extraProtectedRanks = const <CardRank>{},
     Set<CardRank> extraFeedRanks = const <CardRank>{},
   }) {
@@ -606,7 +424,6 @@ class LegalActionGenerator {
       extraProtectedRanks: forceSpendKeys ? null : liveKeyRanks,
       holdRanks: extraProtectedRanks.isEmpty ? null : extraProtectedRanks,
       extraFeedRanks: extraFeedRanks.isEmpty ? null : extraFeedRanks,
-      allowWildFreeze: allowWildFreeze,
     );
     return [
       LegalCandidate(
@@ -618,73 +435,22 @@ class LegalActionGenerator {
 
   List<List<PlayingCard>> _playDownComboPreservingKeys(
     Player bot,
-    GameController controller,
     BotGameContext context,
   ) {
-    var combo = meldAnalyzer.findBestPlayDownCombination(
-      bot,
-      controller,
-      context.playDownRequirement,
-    );
-    if (combo.isNotEmpty &&
-        !meldAnalyzer.combinationFitsHand(bot.currentHand, combo)) {
-      combo = [];
-    }
-    if (combo.isEmpty) {
-      combo = meldAnalyzer.findGreedyPlayDownCombination(
-        bot,
-        controller,
-        context.playDownRequirement,
-      );
-    }
-    if (combo.isEmpty) {
-      return combo;
-    }
-    if (CompetitivePolicy.shouldSearchGreedyPlayDown(bot, context.gameState)) {
-      return combo;
-    }
+    final requirement = context.playDownRequirement;
     final top = CompetitivePolicy.liveTopRank(context.gameState);
-    if (top == null || _leavesUnlockKeys(bot, combo, top)) {
-      return combo;
-    }
-
-    final possible = meldAnalyzer.getPossibleMelds(bot, controller);
-    final preserving = possible
-        .where((meld) => _leavesUnlockKeys(bot, [meld], top))
-        .toList();
-    if (preserving.isEmpty) {
-      return combo;
-    }
-
-    for (final meld in preserving) {
-      if (meldAnalyzer.calculateTotalMeldValue([meld]) >=
-          context.playDownRequirement) {
-        return [meld];
+    if (top != null &&
+        !CompetitivePolicy.shouldSearchGreedyPlayDown(bot, context.gameState)) {
+      final keepsKey = meldAnalyzer.findBestPlayDownCombination(
+        bot,
+        requirement,
+        holdPairOf: top,
+      );
+      if (keepsKey.isNotEmpty) {
+        return keepsKey;
       }
     }
-    for (var i = 0; i < preserving.length; i++) {
-      for (var j = i + 1; j < preserving.length; j++) {
-        final pair = [preserving[i], preserving[j]];
-        if (meldAnalyzer.calculateTotalMeldValue(pair) >=
-            context.playDownRequirement) {
-          return pair;
-        }
-      }
-    }
-    return combo;
-  }
-
-  bool _leavesUnlockKeys(
-    Player bot,
-    List<List<PlayingCard>> combination,
-    CardRank unlockRank,
-  ) {
-    final used = combination
-        .expand((meld) => meld)
-        .where((card) => !card.isWild && card.rank == unlockRank)
-        .length;
-    return CompetitivePolicy.keyCount(bot, unlockRank) - used >=
-        GameConfig.minNaturalCardsForMeld;
+    return meldAnalyzer.findBestPlayDownCombination(bot, requirement);
   }
 
   List<List<PlayingCard>> _filterLiveKeyMelds(
@@ -830,6 +596,10 @@ class LegalActionGenerator {
     // Force-foot: waive the rank cap so booked leftovers can open a natural
     // pair instead of stalling behind four incomplete piles.
     if (emptyHandPile && bot.bookCount >= 1) {
+      return false;
+    }
+    // A big hand cannot reach the foot one discard at a time.
+    if (bot.currentHand.length > BotConfig.handPileForceFootMaxHand) {
       return false;
     }
     return _projectsPastRankCap(

@@ -376,18 +376,28 @@ class BotConfig {
   /// discard 4–8 first at every hand size.
   static const int stuckLowSingletonDiscardBonus = 160;
 
-  /// Prefer freezing the pile with a wild when the human can unlock and the
-  /// bot cannot. Must beat a played-down 4–8 singleton
-  /// (base ~45 + [stuckLowSingletonDiscardBonus]) so the freeze actually
-  /// wins, and stay under [threesPriority] so penalty 3s still go first.
-  /// Humans discarded wilds on ~10% of discards in 2026.10-playdown-books;
-  /// bots were at 2.4%.
-  static const int wildFreezeDiscardBonus = 260;
-
   /// Extra scorer weight for adds that grow a 4–6 card pile toward a book
   /// when the bot is already on foot with fewer than two books (analytics
   /// 2026.10-force-foot: humans ~3.8 books, bots ~1.9 — raise catch-up).
   static const int onFootBookCatchUpBonus = 280;
+
+  /// Wilds a played-down bot keeps on the hand pile until they finish a book
+  /// or complete an exit.
+  static const int handPileWildReserve = 2;
+
+  /// Discard bonus for a single that fits none of the bot's melds, while it is
+  /// clearing the hand pile. Large enough to beat breaking up a pair.
+  static const int handPileSingleDiscardBonus = 400;
+
+  /// Extra discard bonus per copy of that rank already seen on the table.
+  static const int handPileSeenCopyDiscardBonus = 100;
+
+  /// Share of the usual opponent-feeding penalty applied to discards while the
+  /// bot is clearing the hand pile.
+  static const int handPileOpponentCautionPercent = 25;
+
+  /// With this few cards left in the hand pile, the discard pile is a setback.
+  static const int handPileSkipPickupMaxHand = 3;
 
   /// Discard penalty for pitching a high-value natural pair (9–A) before
   /// play-down. Late-round requirements (180–210) need that meld fuel.
@@ -398,7 +408,7 @@ class BotConfig {
   static const int onFootMissingBookMeldCap = 4;
 
   /// Bump when bot AI logic changes — stored on analytics docs for cross-version analysis.
-  static const String botAiVersion = '2026.11-foot-and-out';
+  static const String botAiVersion = '2026.12-unstick-hand-pile';
 
   // Prevent instantiation
   BotConfig._();

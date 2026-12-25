@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hand_foot_game_flutter/ai/bot_config.dart';
 import 'package:hand_foot_game_flutter/ai/bot_discard_analyzer.dart';
 import 'package:hand_foot_game_flutter/ai/bot_personality.dart';
 import 'package:hand_foot_game_flutter/ai/enhanced_bot_ai.dart';
@@ -32,10 +31,6 @@ void main() {
       controller.initializeGame();
       botAI.assignPersonality(bot.id, BotPersonality.aggressive);
       controller.gameState.currentPlayerIndex = 1;
-    });
-
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
     });
 
     test('pre-play-down hand never discards wild when non-wilds exist '
@@ -106,19 +101,8 @@ void main() {
       expect(
         discarded.isWild,
         isFalse,
-        reason:
-            'allowWildFreeze must stay off before play-down so 2s/jokers '
-            'remain for 180–210pt dumps',
+        reason: '2s/jokers must remain for 180–210pt dumps',
       );
-
-      // Analyzer path with allowWildFreeze forced true must still protect
-      // when the caller mirrors the planner's hasPlayedDown gate.
-      final protected = discardAnalyzer.chooseCardToDiscard(
-        bot,
-        controller.gameState,
-        allowWildFreeze: false,
-      );
-      expect(protected.isWild, isFalse);
     });
 
     test(
@@ -195,19 +179,11 @@ void main() {
       final requirement = controller.gameState.playDownRequirement;
       final combo = botAI.meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controller,
         requirement,
       );
-      final greedy = combo.isNotEmpty
-          ? combo
-          : botAI.meldAnalyzer.findGreedyPlayDownCombination(
-              bot,
-              controller,
-              requirement,
-            );
-      expect(greedy, isNotEmpty);
+      expect(combo, isNotEmpty);
       expect(
-        botAI.meldAnalyzer.calculateTotalMeldValue(greedy),
+        botAI.meldAnalyzer.calculateTotalMeldValue(combo),
         greaterThanOrEqualTo(210),
       );
 

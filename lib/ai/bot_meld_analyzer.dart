@@ -976,148 +976,110 @@ class BotMeldAnalyzer {
     return totalValue;
   }
 
-  /// Find the best combination of melds for play-down
-  /// ENHANCED: Now supports 3, 4, 5+ meld combinations for aggressive hand emptying
+  /// Cheapest legal play-down in wild cards, or an empty list when none exists.
+  ///
+  /// `findPossibleMelds` lists one candidate per rank, gives every pair the
+  /// same wild and never adds a wild to three naturals, so no combination of
+  /// its melds can express most play-downs that need two or more wilds. This
+  /// builds the melds from the hand instead. [holdPairOf] keeps two naturals of
+  /// that rank in hand as an unlock key.
   List<List<PlayingCard>> findBestPlayDownCombination(
     Player bot,
-    GameController controller,
-    int requirement,
-  ) {
-    final possibleMelds = getPossibleMelds(bot, controller);
-    if (possibleMelds.isEmpty) return [];
-
-    // EMERGENCY MODE: If bot has large hand but hasn't played down, be CONSERVATIVE
-    final handSize = bot.currentHand.length;
-    if (handSize >= 12 && !bot.hasPlayedDown) {
-      // Even in emergency, prefer efficient play-down over dumping all cards
-      // This prevents Sue from playing 3 melds when only 1 efficient meld is needed
-      // Fall through to normal conservative logic below
-    }
-    // POST-PLAYDOWN: If already played down and hand is huge, be more aggressive
-    else if (handSize >= 15 && bot.hasPlayedDown) {
-      // Only use ALL melds if absolutely necessary for foot transition
-      final allMeldsValue = calculateTotalMeldValue(possibleMelds);
-      if (allMeldsValue >= requirement && possibleMelds.length <= 4) {
-        // Reduced from 6 to 4 melds max to be less wasteful
-        return possibleMelds;
-      }
-    }
-
-    // Try progressively larger combinations. Large hands in late rounds
-    // often need 6–8 compact rank piles to hit 150–210. Hands of 12+ that
-    // have not played down also need a wider search — analytics 2026.10
-    // still showed long noMeld "waiting for better play-down" stalls, with
-    // first play-downs at hand 26–27 in R5/R6 (180–210pt).
-    final highRequirement =
-        requirement >= BotConfig.lateRoundWidePlayDownRequirement;
-    final maxCombinationSize =
-        !bot.hasPlayedDown && (handSize >= 12 || highRequirement)
-        ? 8
-        : handSize >= 18
-        ? 8
-        : 5;
-    for (
-      int combinationSize = 1;
-      combinationSize <= maxCombinationSize &&
-          combinationSize <= possibleMelds.length;
-      combinationSize++
-    ) {
-      final bestCombination = _findBestCombinationOfSize(
-        possibleMelds,
-        requirement,
-        combinationSize,
-        hand: bot.currentHand,
-        highRequirement: highRequirement,
-      );
-      if (bestCombination.isNotEmpty) {
-        return bestCombination;
-      }
-    }
-
-    return []; // No combination meets requirement
-  }
-
-  /// Greedy disjoint packing when the limited combination search misses a
-  /// legal play-down. Uses identity-then-value removal so overlapping meld
-  /// candidates cannot double-spend the same card.
-  List<List<PlayingCard>> findGreedyPlayDownCombination(
-    Player bot,
-    GameController controller,
-    int requirement,
-  ) {
-    final possibleMelds = getPossibleMelds(bot, controller);
-    if (possibleMelds.isEmpty) {
-      return [];
-    }
-
-    final comparators = <int Function(List<PlayingCard>, List<PlayingCard>)>[
-      (a, b) {
-        final valueCmp = calculateTotalMeldValue([b])
-            .compareTo(calculateTotalMeldValue([a]));
-        if (valueCmp != 0) {
-          return valueCmp;
-        }
-        return b.length.compareTo(a.length);
-      },
-      (a, b) {
-        final sizeCmp = b.length.compareTo(a.length);
-        if (sizeCmp != 0) {
-          return sizeCmp;
-        }
-        return calculateTotalMeldValue([b])
-            .compareTo(calculateTotalMeldValue([a]));
-      },
-      (a, b) {
-        final wildA = a.where((card) => card.isWild).length;
-        final wildB = b.where((card) => card.isWild).length;
-        final wildCmp = wildA.compareTo(wildB);
-        if (wildCmp != 0) {
-          return wildCmp;
-        }
-        return calculateTotalMeldValue([b])
-            .compareTo(calculateTotalMeldValue([a]));
-      },
-    ];
-
-    List<List<PlayingCard>> best = const [];
-    for (final compare in comparators) {
-      final packed = _packDisjointMelds(
-        bot.currentHand,
-        possibleMelds,
-        compare,
-        requirement: requirement,
-      );
-      if (calculateTotalMeldValue(packed) < requirement) {
-        continue;
-      }
-      if (best.isEmpty || packed.length < best.length) {
-        best = packed;
-      }
-    }
-    return best;
-  }
-
-  List<List<PlayingCard>> _packDisjointMelds(
-    List<PlayingCard> hand,
-    List<List<PlayingCard>> possibleMelds,
-    int Function(List<PlayingCard>, List<PlayingCard>) compare, {
-    int? requirement,
+    int requirement, {
+    CardRank? holdPairOf,
   }) {
-    final sorted = List<List<PlayingCard>>.from(possibleMelds)..sort(compare);
-    final remaining = List<PlayingCard>.from(hand);
-    final chosen = <List<PlayingCard>>[];
-    var packedValue = 0;
-    for (final meld in sorted) {
-      if (requirement != null && packedValue >= requirement) {
-        break;
+    final naturals = <CardRank, List<PlayingCard>>{};
+    final wilds = <PlayingCard>[];
+    for (final card in bot.currentHand) {
+      if (card.isWild) {
+        wilds.add(card);
+      } else if (!card.isThree) {
+        naturals.putIfAbsent(card.rank, () => []).add(card);
       }
-      if (!_removeMeldFromRemaining(remaining, meld)) {
-        continue;
-      }
-      chosen.add(meld);
-      packedValue += calculateTotalMeldValue([meld]);
     }
-    return chosen;
+    if (holdPairOf != null) {
+      final held = naturals[holdPairOf];
+      if (held != null) {
+        final spare = held.length - GameConfig.minNaturalCardsForMeld;
+        naturals[holdPairOf] = held.take(spare < 0 ? 0 : spare).toList();
+      }
+    }
+
+    int byValue(List<PlayingCard> a, List<PlayingCard> b) =>
+        calculateTotalMeldValue([b]).compareTo(calculateTotalMeldValue([a]));
+    final groups =
+        naturals.values
+            .where((group) => group.length >= GameConfig.minTotalCardsForMeld)
+            .toList()
+          ..sort(byValue);
+    final pairs =
+        naturals.values
+            .where((group) => group.length == GameConfig.minNaturalCardsForMeld)
+            .toList()
+          ..sort(byValue);
+    wilds.sort((a, b) => a.pointValue.compareTo(b.pointValue));
+
+    for (var wildCount = 0; wildCount <= wilds.length; wildCount++) {
+      // Cheap wilds first, so jokers are only spent when their points matter.
+      for (var first = 0; first + wildCount <= wilds.length; first++) {
+        final melds = _playDownWithWilds(
+          groups: groups,
+          pairs: pairs,
+          wilds: wilds.sublist(first, first + wildCount),
+          requirement: requirement,
+        );
+        if (melds.isNotEmpty) {
+          return melds;
+        }
+      }
+    }
+    return const [];
+  }
+
+  /// A play-down that spends every card in [wilds], or an empty list.
+  List<List<PlayingCard>> _playDownWithWilds({
+    required List<List<PlayingCard>> groups,
+    required List<List<PlayingCard>> pairs,
+    required List<PlayingCard> wilds,
+    required int requirement,
+  }) {
+    final spare = List<PlayingCard>.from(wilds);
+    final melds = <List<PlayingCard>>[];
+    for (final pair in pairs) {
+      if (spare.isNotEmpty) {
+        melds.add([...pair, spare.removeLast()]);
+      }
+    }
+    final clean = [
+      for (final group in groups) [...group],
+    ];
+    // Extra wilds go on melds that are already dirty before natural ones.
+    for (final meld in [...melds, ...clean.reversed]) {
+      while (spare.isNotEmpty && _takesAnotherWild(meld)) {
+        meld.add(spare.removeLast());
+      }
+    }
+    melds.addAll(clean);
+    var points = calculateTotalMeldValue(melds);
+    if (spare.isNotEmpty || points < requirement) {
+      return const [];
+    }
+
+    // Leave out natural groups the requirement does not need. The rest of the
+    // turn decides whether to play them.
+    for (final group in clean.reversed) {
+      final value = calculateTotalMeldValue([group]);
+      if (!group.any((card) => card.isWild) && points - value >= requirement) {
+        melds.remove(group);
+        points -= value;
+      }
+    }
+    return melds;
+  }
+
+  bool _takesAnotherWild(List<PlayingCard> meld) {
+    final wilds = meld.where((card) => card.isWild).length;
+    return wilds + 1 <= meld.length - wilds;
   }
 
   /// True when [combination] can be taken from [hand] without reuse.
@@ -1178,154 +1140,6 @@ class BotMeldAnalyzer {
       }
     }
     return -1;
-  }
-
-  /// Calculate efficiency for play-down meld selection
-  /// Higher efficiency = better choice for conservative play-down
-  double _calculateMeldPlayDownEfficiency(
-    List<PlayingCard> meld,
-    int requirement,
-    int meldValue,
-  ) {
-    double efficiency = 100.0; // Base efficiency
-
-    // 1. Prefer melds closer to requirement (avoid over-melding)
-    final excess = meldValue - requirement;
-    if (excess == 0) {
-      efficiency += 50.0; // Perfect match bonus
-    } else {
-      // Penalty for excess points (more excess = lower efficiency)
-      efficiency -= (excess * 0.5); // 0.5 penalty per excess point
-    }
-
-    // 2. Strong preference for clean melds (no wilds)
-    final hasWilds = meld.any((card) => card.isWild);
-    if (!hasWilds) {
-      efficiency += 30.0; // Clean meld bonus
-    } else {
-      efficiency -= 20.0; // Dirty meld penalty
-    }
-
-    // 3. Prefer minimum card count (efficiency bonus)
-    if (meld.length == 3) {
-      efficiency += 15.0; // Minimum size bonus
-    } else if (meld.length >= 7) {
-      efficiency += 10.0; // Book bonus (but less than minimum size)
-    }
-
-    // 4. Special bonus for using high-value cards efficiently
-    // If using aces/kings for exact requirement, that's very efficient
-    final avgCardValue = meldValue / meld.length;
-    if (avgCardValue >= 20 && excess <= 10) {
-      efficiency += 10.0; // High-value efficiency bonus
-    }
-
-    return efficiency;
-  }
-
-  /// Find the best combination of exactly N melds that meets the requirement
-  List<List<PlayingCard>> _findBestCombinationOfSize(
-    List<List<PlayingCard>> possibleMelds,
-    int requirement,
-    int combinationSize, {
-    List<PlayingCard>? hand,
-    bool highRequirement = false,
-  }) {
-    if (combinationSize == 1) {
-      // Single meld - find the most EFFICIENT option for play-down
-      List<PlayingCard>? bestMeld;
-      double bestEfficiency = 0.0; // Higher efficiency is better
-
-      for (final meld in possibleMelds) {
-        final meldValue = calculateTotalMeldValue([meld]);
-        if (meldValue >= requirement) {
-          // Calculate efficiency: prefer melds closer to requirement + clean melds
-          final efficiency = _calculateMeldPlayDownEfficiency(
-            meld,
-            requirement,
-            meldValue,
-          );
-          if (efficiency > bestEfficiency) {
-            bestMeld = meld;
-            bestEfficiency = efficiency;
-          }
-        }
-      }
-
-      return bestMeld != null ? [bestMeld] : [];
-    }
-
-    if (combinationSize == 2) {
-      // Two-meld combinations - find the most efficient option
-      List<List<PlayingCard>>? bestCombination;
-      double bestEfficiency = 0.0;
-
-      for (int i = 0; i < possibleMelds.length; i++) {
-        for (int j = i + 1; j < possibleMelds.length; j++) {
-          final combination = [possibleMelds[i], possibleMelds[j]];
-          final combinedValue = calculateTotalMeldValue(combination);
-          if (combinedValue >= requirement) {
-            if (hand != null && !combinationFitsHand(hand, combination)) {
-              continue;
-            }
-            // Calculate combined efficiency of both melds
-            final efficiency1 = _calculateMeldPlayDownEfficiency(
-              possibleMelds[i],
-              requirement ~/ 2,
-              calculateTotalMeldValue([possibleMelds[i]]),
-            );
-            final efficiency2 = _calculateMeldPlayDownEfficiency(
-              possibleMelds[j],
-              requirement ~/ 2,
-              calculateTotalMeldValue([possibleMelds[j]]),
-            );
-            final combinedEfficiency = (efficiency1 + efficiency2) / 2;
-
-            // Bonus for combination that's closer to requirement
-            final excess = combinedValue - requirement;
-            final adjustedEfficiency = combinedEfficiency - (excess * 0.3);
-
-            if (adjustedEfficiency > bestEfficiency) {
-              bestCombination = combination;
-              bestEfficiency = adjustedEfficiency;
-            }
-          }
-        }
-      }
-
-      return bestCombination ?? [];
-    }
-
-    // For 3+ melds, use recursive combination generation (with performance limits)
-    if (possibleMelds.length >= combinationSize) {
-      final combinationBudget = highRequirement ? 200 : 100;
-      final combinations = _generateCombinations(
-        possibleMelds,
-        combinationSize,
-        maxCombinations: combinationBudget,
-      );
-
-      // Late-round 180–210pt dumps need a wider 3+ meld scan; earlier
-      // caps of 40–80 missed legal packs that greedy later recovered.
-      final maxCombinationsToCheck = highRequirement
-          ? (combinationSize <= 3 ? 160 : 100)
-          : (combinationSize <= 3 ? 80 : 40);
-      final limitedCombinations = combinations
-          .take(maxCombinationsToCheck)
-          .toList();
-
-      for (final combination in limitedCombinations) {
-        if (hand != null && !combinationFitsHand(hand, combination)) {
-          continue;
-        }
-        final combinedValue = calculateTotalMeldValue(combination);
-        if (combinedValue >= requirement) {
-          return combination;
-        }
-      }
-    }
-
-    return [];
   }
 
   /// Generate all combinations of specified size from the list of melds

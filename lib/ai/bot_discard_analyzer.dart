@@ -28,14 +28,10 @@ class BotDiscardAnalyzer {
   ///
   /// Wilds are only spendable once the hand is down to
   /// [BotConfig.wildDiscardDesperationHandSize], and never while the bot is in
-  /// foot still missing a required go-out book. [allowWildFreeze] lets the
-  /// planner freeze a farm the human can take and the bot cannot.
-  static bool shouldProtectWilds(Player bot, {bool allowWildFreeze = false}) {
+  /// foot still missing a required go-out book.
+  static bool shouldProtectWilds(Player bot) {
     if (mustProtectWildsInFoot(bot)) {
       return true;
-    }
-    if (allowWildFreeze) {
-      return false;
     }
     return bot.currentHand.length > BotConfig.wildDiscardDesperationHandSize;
   }
@@ -52,7 +48,6 @@ class BotDiscardAnalyzer {
     Set<CardRank>? extraProtectedRanks,
     Set<CardRank>? holdRanks,
     Set<CardRank>? extraFeedRanks,
-    bool allowWildFreeze = false,
   }) {
     if (bot.currentHand.isEmpty) {
       throw StateError('Cannot discard from empty hand');
@@ -62,11 +57,18 @@ class BotDiscardAnalyzer {
     // opponent-feed penalties stack past -400, so a merely-discouraged wild
     // still wins the sort whenever every natural matches an opponent meld.
     var candidates = bot.currentHand;
-    if (shouldProtectWilds(bot, allowWildFreeze: allowWildFreeze)) {
+    if (shouldProtectWilds(bot)) {
       final nonWilds = candidates.where((card) => !card.isWild).toList();
       if (nonWilds.isNotEmpty) {
         candidates = nonWilds;
       }
+    }
+
+    // Also an exclusion: discard bonuses can add up to more than a black 3's
+    // score, and a 3 can never be melded.
+    final threes = candidates.where((card) => card.isThree).toList();
+    if (threes.isNotEmpty) {
+      candidates = threes;
     }
 
     // Score each card (higher = more likely to discard)
@@ -82,7 +84,6 @@ class BotDiscardAnalyzer {
         extraProtectedRanks: extraProtectedRanks,
         holdRanks: holdRanks,
         extraFeedRanks: extraFeedRanks,
-        allowWildFreeze: allowWildFreeze,
       );
     }
 
@@ -104,7 +105,6 @@ class BotDiscardAnalyzer {
     Set<CardRank>? extraProtectedRanks,
     Set<CardRank>? holdRanks,
     Set<CardRank>? extraFeedRanks,
-    bool allowWildFreeze = false,
   }) {
     int score = 0;
 
@@ -122,6 +122,10 @@ class BotDiscardAnalyzer {
     // Protected wilds never reach here — [chooseCardToDiscard] drops them.
     score += 50 - card.pointValue;
 
+    // Reaching the foot matters more than denying opponents, so caution about
+    // their melds counts for less until the hand pile is gone.
+    final clearingHandPile = bot.hasPlayedDown && !bot.hasPickedUpFoot;
+
     // 3. DEFENSIVE: Check if opponents need this card (visible melds are
     // always scanned; the analyzer only adds tracked-rank intelligence)
     final opponentNeedScore = _calculateOpponentNeedScore(
@@ -130,7 +134,9 @@ class BotDiscardAnalyzer {
       analyzer,
       bot.id,
     );
-    score -= opponentNeedScore; // Reduce score if opponents need it
+    score -= clearingHandPile
+        ? opponentNeedScore * BotConfig.handPileOpponentCautionPercent ~/ 100
+        : opponentNeedScore; // Reduce score if opponents need it
 
     // 4. STRATEGIC: Duplicate ranks — keep at least one 4–8 pair as a generic
     // unlock key. Humans dump *singletons* of those ranks, not their last pair
@@ -139,6 +145,15 @@ class BotDiscardAnalyzer {
         .where((c) => c.rank == card.rank && !c.isWild)
         .length;
     final handSize = bot.currentHand.length;
+    if (clearingHandPile &&
+        sameRankCount == 1 &&
+        !card.isWild &&
+        !bot.melds.any((meld) => meld.rank == card.rank)) {
+      score +=
+          BotConfig.handPileSingleDiscardBonus +
+          BotConfig.handPileSeenCopyDiscardBonus *
+              _seenCopies(card.rank, gameState);
+    }
     if (sameRankCount >= 2) {
       if (handSize >= BotConfig.humanLargeHandDiscardThreshold &&
           _isHumanPreferredDiscardRank(card.rank) &&
@@ -301,10 +316,6 @@ class BotDiscardAnalyzer {
       score -= BotConfig.liveTopKeyHoldExtraPenalty;
     }
 
-    if (allowWildFreeze && card.isWild && !gameState.discardPileFrozen) {
-      score += BotConfig.wildFreezeDiscardBonus;
-    }
-
     // Played down: humans discard 4–8 singletons and unlock the 9–Q bots
     // were dumping. 3s already return above, so a live-top 9 cannot beat a 3.
     if (bot.hasPlayedDown && !card.isWild && !card.isThree) {
@@ -327,6 +338,17 @@ class BotDiscardAnalyzer {
     }
 
     return score;
+  }
+
+  /// Copies every player has seen, which can no longer pair with one in hand.
+  int _seenCopies(CardRank rank, GameState gameState) {
+    bool matches(PlayingCard card) => card.rank == rank;
+    return gameState.discardPile.where(matches).length +
+        gameState.players
+            .expand((player) => player.melds)
+            .expand((meld) => meld.cards)
+            .where(matches)
+            .length;
   }
 
   /// Calculate how much opponents might want this card.

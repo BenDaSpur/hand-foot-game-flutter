@@ -1,6 +1,7 @@
 import '../../models/card.dart';
 import '../../models/game_state.dart';
 import '../../models/player.dart';
+import '../bot_config.dart';
 import '../bot_decision.dart';
 import '../bot_discard_analyzer.dart';
 import '../bot_game_context.dart';
@@ -95,15 +96,6 @@ class TurnPlanner {
       liveTop: liveTop,
       forceSpendKeys: forceSpendKeys,
       emptyHandPile: emptyHandPile,
-      // Analytics 2026.10: allowWildFreeze while !hasPlayedDown burned 2s/jokers
-      // at hand 19–27 (session_17934670363126312 dumped seven wilds in R5/R6),
-      // delaying 180–210pt play-downs. Freeze only after the bot is down.
-      allowWildFreeze:
-          bot.hasPlayedDown &&
-          humanCanUnlock &&
-          !canUnlock &&
-          !goOutThisTurn &&
-          !skipThrees,
       extraProtectedRanks: extraProtectedRanks,
       extraFeedRanks: extraFeedRanks,
     );
@@ -195,6 +187,12 @@ class TurnPlanner {
     required bool emptyHandPile,
   }) {
     if (context.turnPhase == TurnPhase.draw) {
+      if (!bot.hasPickedUpFoot &&
+          bot.currentHand.length <= BotConfig.handPileSkipPickupMaxHand) {
+        return candidates
+            .where((candidate) => candidate.kind == LegalActionKind.drawDeck)
+            .toList();
+      }
       if (canUnlock && !goOutThisTurn && !skipThrees) {
         final take = candidates
             .where((candidate) => candidate.kind == LegalActionKind.drawDiscard)

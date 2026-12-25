@@ -4,6 +4,7 @@ import 'package:hand_foot_game_flutter/models/player.dart';
 import 'package:hand_foot_game_flutter/models/game_state.dart';
 import 'package:hand_foot_game_flutter/models/meld.dart';
 import 'package:hand_foot_game_flutter/game/game_controller.dart';
+import 'package:hand_foot_game_flutter/ai/bot_config.dart';
 import 'package:hand_foot_game_flutter/ai/enhanced_bot_ai.dart';
 
 void main() {
@@ -23,36 +24,54 @@ void main() {
       bot = players[1];
     });
 
-    test(
-      'does not open a dirty rank from pairs and wilds before a clean book',
-      () {
-        // Give bot many wild cards but not enough to exceed threshold (6+)
-        bot.dealHand([
-          const PlayingCard(suit: null, rank: CardRank.joker), // Wild
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.two), // Wild
-          const PlayingCard(suit: Suit.spades, rank: CardRank.two), // Wild
-          const PlayingCard(suit: Suit.clubs, rank: CardRank.two), // Wild
-          const PlayingCard(suit: Suit.diamonds, rank: CardRank.two), // Wild
-          // Add some naturals so bot has options
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.king),
-          const PlayingCard(suit: Suit.spades, rank: CardRank.king),
-          const PlayingCard(suit: Suit.clubs, rank: CardRank.queen),
-          const PlayingCard(suit: Suit.diamonds, rank: CardRank.queen),
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.jack),
-        ]);
+    test('should make strategic melds while preserving wild cards', () {
+      // Give bot many wild cards but not enough to exceed threshold (6+)
+      bot.dealHand([
+        const PlayingCard(suit: null, rank: CardRank.joker), // Wild
+        const PlayingCard(suit: Suit.hearts, rank: CardRank.two), // Wild
+        const PlayingCard(suit: Suit.spades, rank: CardRank.two), // Wild
+        const PlayingCard(suit: Suit.clubs, rank: CardRank.two), // Wild
+        const PlayingCard(suit: Suit.diamonds, rank: CardRank.two), // Wild
+        // Add some naturals so bot has options
+        const PlayingCard(suit: Suit.hearts, rank: CardRank.king),
+        const PlayingCard(suit: Suit.spades, rank: CardRank.king),
+        const PlayingCard(suit: Suit.clubs, rank: CardRank.queen),
+        const PlayingCard(suit: Suit.diamonds, rank: CardRank.queen),
+        const PlayingCard(suit: Suit.hearts, rank: CardRank.jack),
+      ]);
 
-        bot.hasPlayedDown = true; // Already played down
-        gameController.gameState.currentPlayerIndex = 1;
-        gameController.gameState.turnPhase = TurnPhase.meld;
-        gameController.gameState.hasDrawnFromDeck = true;
+      bot.hasPlayedDown = true; // Already played down
+      gameController.gameState.currentPlayerIndex = 1;
+      gameController.gameState.turnPhase = TurnPhase.meld;
+      gameController.gameState.hasDrawnFromDeck = true;
 
-        final decision = botAI.makeDecision(bot, gameController);
+      final decision = botAI.makeDecision(bot, gameController);
 
-        // Pairs plus wilds can only open a dirty rank. With no clean book yet
-        // that is not the missing lane, so the bot discards toward the foot.
-        expect(decision.action, 'noMeld');
-      },
-    );
+      // Bot should make strategic melds to reduce hand size while preserving wilds
+      expect(
+        decision.action,
+        anyOf(equals('createMeld'), equals('createMultipleMelds')),
+      );
+
+      final melds = decision.action == 'createMeld'
+          ? [decision.data as List<PlayingCard>]
+          : decision.data as List<List<PlayingCard>>;
+      for (final meld in melds) {
+        expect(
+          meld.where((card) => !card.isWild).length,
+          greaterThanOrEqualTo(2),
+        );
+      }
+      const wildsDealt = 5;
+      final wildsSpent = melds
+          .expand((meld) => meld)
+          .where((card) => card.isWild)
+          .length;
+      expect(
+        wildsDealt - wildsSpent,
+        greaterThanOrEqualTo(BotConfig.handPileWildReserve),
+      );
+    });
 
     test(
       'should only discard wilds when having 6+ or forced to (1 card left)',
