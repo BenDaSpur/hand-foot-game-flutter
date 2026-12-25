@@ -152,18 +152,17 @@ void main() {
       controller.gameState.hasDrawnFromDeck = true;
       _setPile(controller, size: 8, top: CardRank.three);
 
-      final greedy = botAI.meldAnalyzer.findGreedyPlayDownCombination(
+      final combo = botAI.meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controller,
         controller.gameState.playDownRequirement,
       );
-      expect(greedy, isNotEmpty);
+      expect(combo, isNotEmpty);
       expect(
-        botAI.meldAnalyzer.calculateTotalMeldValue(greedy),
+        botAI.meldAnalyzer.calculateTotalMeldValue(combo),
         greaterThanOrEqualTo(150),
       );
       expect(
-        greedy.length,
+        combo.length,
         lessThan(8),
         reason: 'stop packing once the 150-point requirement is met',
       );

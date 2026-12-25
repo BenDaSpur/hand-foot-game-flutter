@@ -745,7 +745,6 @@ class EnhancedBotAI {
     if (controller == null) return BotDecision(action: 'noMeld');
     final bestCombination = _meldAnalyzer.findBestPlayDownCombination(
       bot,
-      controller,
       playDownRequirement, // Use full requirement, no bypasses
     );
 
@@ -1107,7 +1106,6 @@ class EnhancedBotAI {
     }
     var bestCombination = _meldAnalyzer.findBestPlayDownCombination(
       bot,
-      controller,
       playDownRequirement,
     );
 
@@ -1240,7 +1238,6 @@ class EnhancedBotAI {
       // Reduced from 1.2 - much more willing to use wilds
       final wildCombination = _meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controllerForMeld,
         adjustedRequirement,
       );
       if (wildCombination.isNotEmpty) {
@@ -1252,7 +1249,6 @@ class EnhancedBotAI {
     if (gameState.round >= 3 && !bot.hasPlayedDown) {
       final desperateCombination = _meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controllerForMeld,
         playDownRequirement, // Use base requirement, no buffer
       );
       if (desperateCombination.isNotEmpty) {
@@ -1266,7 +1262,6 @@ class EnhancedBotAI {
     if (isLateRoundWithoutPlaydown && possibleMelds.isNotEmpty) {
       final legalPlayDown = _meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controllerForMeld,
         playDownRequirement,
       );
       if (legalPlayDown.isNotEmpty) {
@@ -1285,7 +1280,6 @@ class EnhancedBotAI {
         possibleMelds.isNotEmpty) {
       final legalPlayDown = _meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controllerForMeld,
         playDownRequirement,
       );
       if (legalPlayDown.isNotEmpty) {
@@ -1340,7 +1334,6 @@ class EnhancedBotAI {
             if (controllerPanic != null) {
               final legalPlayDown = _meldAnalyzer.findBestPlayDownCombination(
                 bot,
-                controllerPanic,
                 playDownRequirement,
               );
               if (legalPlayDown.isNotEmpty) {
@@ -2896,7 +2889,6 @@ class EnhancedBotAI {
         if (!bot.hasPlayedDown) {
           final playDown = _meldAnalyzer.findBestPlayDownCombination(
             bot,
-            controller,
             gameState.playDownRequirement,
           );
           if (playDown.isNotEmpty) {
@@ -3893,7 +3885,6 @@ class EnhancedBotAI {
         // If no single meld meets requirement, try multi-meld combination
         final bestCombination = _meldAnalyzer.findBestPlayDownCombination(
           bot,
-          controller,
           playDownRequirement,
         );
         if (bestCombination.isNotEmpty) {

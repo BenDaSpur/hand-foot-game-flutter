@@ -195,19 +195,11 @@ void main() {
       final requirement = controller.gameState.playDownRequirement;
       final combo = botAI.meldAnalyzer.findBestPlayDownCombination(
         bot,
-        controller,
         requirement,
       );
-      final greedy = combo.isNotEmpty
-          ? combo
-          : botAI.meldAnalyzer.findGreedyPlayDownCombination(
-              bot,
-              controller,
-              requirement,
-            );
-      expect(greedy, isNotEmpty);
+      expect(combo, isNotEmpty);
       expect(
-        botAI.meldAnalyzer.calculateTotalMeldValue(greedy),
+        botAI.meldAnalyzer.calculateTotalMeldValue(combo),
         greaterThanOrEqualTo(210),
       );
 

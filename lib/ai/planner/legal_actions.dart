@@ -121,7 +121,7 @@ class LegalActionGenerator {
     }
 
     if (!bot.hasPlayedDown) {
-      final combo = _playDownComboPreservingKeys(bot, controller, context);
+      final combo = _playDownComboPreservingKeys(bot, context);
       if (combo.isNotEmpty &&
           BotEndGameManager.isSafeCreateMultipleMelds(bot, combo)) {
         if (combo.length == 1) {
@@ -618,73 +618,22 @@ class LegalActionGenerator {
 
   List<List<PlayingCard>> _playDownComboPreservingKeys(
     Player bot,
-    GameController controller,
     BotGameContext context,
   ) {
-    var combo = meldAnalyzer.findBestPlayDownCombination(
-      bot,
-      controller,
-      context.playDownRequirement,
-    );
-    if (combo.isNotEmpty &&
-        !meldAnalyzer.combinationFitsHand(bot.currentHand, combo)) {
-      combo = [];
-    }
-    if (combo.isEmpty) {
-      combo = meldAnalyzer.findGreedyPlayDownCombination(
-        bot,
-        controller,
-        context.playDownRequirement,
-      );
-    }
-    if (combo.isEmpty) {
-      return combo;
-    }
-    if (CompetitivePolicy.shouldSearchGreedyPlayDown(bot, context.gameState)) {
-      return combo;
-    }
+    final requirement = context.playDownRequirement;
     final top = CompetitivePolicy.liveTopRank(context.gameState);
-    if (top == null || _leavesUnlockKeys(bot, combo, top)) {
-      return combo;
-    }
-
-    final possible = meldAnalyzer.getPossibleMelds(bot, controller);
-    final preserving = possible
-        .where((meld) => _leavesUnlockKeys(bot, [meld], top))
-        .toList();
-    if (preserving.isEmpty) {
-      return combo;
-    }
-
-    for (final meld in preserving) {
-      if (meldAnalyzer.calculateTotalMeldValue([meld]) >=
-          context.playDownRequirement) {
-        return [meld];
+    if (top != null &&
+        !CompetitivePolicy.shouldSearchGreedyPlayDown(bot, context.gameState)) {
+      final keepsKey = meldAnalyzer.findBestPlayDownCombination(
+        bot,
+        requirement,
+        holdPairOf: top,
+      );
+      if (keepsKey.isNotEmpty) {
+        return keepsKey;
       }
     }
-    for (var i = 0; i < preserving.length; i++) {
-      for (var j = i + 1; j < preserving.length; j++) {
-        final pair = [preserving[i], preserving[j]];
-        if (meldAnalyzer.calculateTotalMeldValue(pair) >=
-            context.playDownRequirement) {
-          return pair;
-        }
-      }
-    }
-    return combo;
-  }
-
-  bool _leavesUnlockKeys(
-    Player bot,
-    List<List<PlayingCard>> combination,
-    CardRank unlockRank,
-  ) {
-    final used = combination
-        .expand((meld) => meld)
-        .where((card) => !card.isWild && card.rank == unlockRank)
-        .length;
-    return CompetitivePolicy.keyCount(bot, unlockRank) - used >=
-        GameConfig.minNaturalCardsForMeld;
+    return meldAnalyzer.findBestPlayDownCombination(bot, requirement);
   }
 
   List<List<PlayingCard>> _filterLiveKeyMelds(
