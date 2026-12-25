@@ -310,6 +310,17 @@ void main() {
       expect(PileExit.nextPlay(bot), isNull);
     });
 
+    test('an exit does not count on a clean book it would complete', () {
+      bot.melds.add(_meld(CardRank.ace, naturals: 6));
+      deal([
+        ..._cards(CardRank.ace, 1),
+        ..._cards(CardRank.two, 2),
+        ..._cards(CardRank.five, 1),
+      ]);
+
+      expect(PileExit.nextPlay(bot), isNull);
+    });
+
     for (final order in [
       [CardRank.ace, CardRank.queen],
       [CardRank.queen, CardRank.ace],

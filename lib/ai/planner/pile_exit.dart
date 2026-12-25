@@ -1,6 +1,5 @@
 import '../../config/game_config.dart';
 import '../../models/card.dart';
-import '../../models/meld.dart';
 import '../../models/player.dart';
 import '../bot_decision.dart';
 import '../bot_end_game_manager.dart';
@@ -39,7 +38,7 @@ class PileExit {
     }
 
     final spareWilds = wilds.length - pairsNeedingWild;
-    final unplacedWilds = spareWilds - _wildRoom(bot, hand, groups, additions);
+    final unplacedWilds = spareWilds - _wildRoom(bot, groups, additions);
     if (stranded + (unplacedWilds > 0 ? unplacedWilds : 0) > 1) {
       return null;
     }
@@ -83,36 +82,35 @@ class PileExit {
 
   /// Wilds the table can still take once [groups] and [additions] are down.
   /// The smallest clean book takes none, because going out needs one and the
-  /// larger books have more room.
+  /// larger books have more room. It may be a book this exit completes.
   static int _wildRoom(
     Player bot,
-    _GroupedHand hand,
     List<List<PlayingCard>> groups,
     List<PlayingCard> additions,
   ) {
-    int finalSize(Meld meld) =>
-        meld.cards.length + (hand.naturals[meld.rank]?.length ?? 0);
-
-    final cleanBooks = bot.melds.where((meld) => meld.isClean).toList()
-      ..sort((a, b) => finalSize(a).compareTo(finalSize(b)));
-    final keptClean = cleanBooks.firstOrNull;
-    var room = 0;
+    final piles = <CardRank, List<PlayingCard>>{};
     for (final meld in bot.melds) {
-      if (!identical(meld, keptClean)) {
-        room += _naturals(meld.cards) - _wilds(meld.cards);
-      }
-    }
-    for (final card in additions) {
-      final meld = bot.melds[bot.findMeldByRank(card.rank)];
-      room += identical(meld, keptClean) ? 0 : 1;
+      piles.putIfAbsent(meld.rank, () => []).addAll(meld.cards);
     }
     for (final group in groups) {
-      final index = bot.findMeldByRank(_rankOf(group));
-      if (index == -1 || !identical(bot.melds[index], keptClean)) {
-        room += _naturals(group) - _wilds(group);
+      piles.putIfAbsent(_rankOf(group), () => []).addAll(group);
+    }
+    for (final card in additions) {
+      piles.putIfAbsent(card.rank, () => []).add(card);
+    }
+
+    var room = 0;
+    int? smallestCleanBook;
+    for (final pile in piles.values) {
+      final wilds = _wilds(pile);
+      room += pile.length - 2 * wilds;
+      if (wilds == 0 &&
+          pile.length >= GameConfig.bookSize &&
+          pile.length < (smallestCleanBook ?? pile.length + 1)) {
+        smallestCleanBook = pile.length;
       }
     }
-    return room;
+    return room - (smallestCleanBook ?? 0);
   }
 
   /// Dirty piles first, nearest a book first, then the shortest natural pile.
@@ -142,9 +140,6 @@ class PileExit {
 
   static int _wilds(List<PlayingCard> cards) =>
       cards.where((card) => card.isWild).length;
-
-  static int _naturals(List<PlayingCard> cards) =>
-      cards.where((card) => !card.isWild).length;
 
   static CardRank _rankOf(List<PlayingCard> cards) =>
       cards.firstWhere((card) => !card.isWild).rank;
