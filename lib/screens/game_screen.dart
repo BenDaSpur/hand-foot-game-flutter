@@ -1891,6 +1891,9 @@ class _GameScreenState extends ConsumerState<GameScreen>
       final controller = _gameController;
       if (controller == null) return;
 
+      // Discarding shifts the hand under the selected index, so keep the card.
+      final card = _selectedCards.single;
+
       // Check if discarding this card would empty the hand/foot
       final willBeEmpty = humanPlayer.currentHand.length == 1;
 
@@ -1898,14 +1901,14 @@ class _GameScreenState extends ConsumerState<GameScreen>
         // If this would be the last card, validate going out requirements
         if (!humanPlayer.hasPickedUpFoot) {
           // Going from hand to foot is always allowed
-          if (controller.discardCard(_selectedCards.first)) {
+          if (controller.discardCard(card)) {
             // Log human discard action
             _logHumanAction(
               action: 'discardCard',
-              reasoning: 'Human discarded ${_selectedCards.first.compactName}',
+              reasoning: 'Human discarded ${card.compactName}',
               context: {
-                'card': _selectedCards.first.compactName,
-                'cardRank': _selectedCards.first.rank.name,
+                'card': card.compactName,
+                'cardRank': card.rank.name,
                 'transitioningToFoot': !humanPlayer.hasPickedUpFoot,
               },
             );
@@ -1939,14 +1942,14 @@ class _GameScreenState extends ConsumerState<GameScreen>
         }
       }
 
-      if (controller.discardCard(_selectedCards.first)) {
+      if (controller.discardCard(card)) {
         // Log human discard action
         _logHumanAction(
           action: 'discardCard',
-          reasoning: 'Human discarded ${_selectedCards.first.compactName}',
+          reasoning: 'Human discarded ${card.compactName}',
           context: {
-            'card': _selectedCards.first.compactName,
-            'cardRank': _selectedCards.first.rank.name,
+            'card': card.compactName,
+            'cardRank': card.rank.name,
             'goingOut': willBeEmpty,
           },
         );

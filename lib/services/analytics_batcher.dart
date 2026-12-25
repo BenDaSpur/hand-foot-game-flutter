@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 /// Batches analytics writes to reduce Firebase costs and improve performance
@@ -179,6 +180,10 @@ class AnalyticsBatcher {
     _flushCompleters[collection] ??= Completer<void>();
     return _flushCompleters[collection]!.future;
   }
+
+  @visibleForTesting
+  static List<Map<String, dynamic>> pendingForTest(String collection) =>
+      List.unmodifiable(_batches[collection] ?? const []);
 
   /// Get current batch statistics
   static Map<String, dynamic> getBatchStats() {
