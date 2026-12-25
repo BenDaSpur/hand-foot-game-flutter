@@ -97,9 +97,11 @@ class TurnPlanner {
       emptyHandPile: emptyHandPile,
       // Analytics 2026.10: allowWildFreeze while !hasPlayedDown burned 2s/jokers
       // at hand 19–27 (session_17934670363126312 dumped seven wilds in R5/R6),
-      // delaying 180–210pt play-downs. Freeze only after the bot is down.
+      // delaying 180–210pt play-downs. On the hand pile those wilds are what
+      // gets the bot to its foot, so freeze only from the foot.
       allowWildFreeze:
           bot.hasPlayedDown &&
+          bot.hasPickedUpFoot &&
           humanCanUnlock &&
           !canUnlock &&
           !goOutThisTurn &&
