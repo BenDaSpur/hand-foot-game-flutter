@@ -102,6 +102,25 @@ void main() {
       expect(botPlayer.currentHand.length, 1);
     });
 
+    test('forced discard passes play during final turns', () {
+      final gameState = gameController.gameState;
+      _setupBotToGoOut(botPlayer);
+      const lastCard = PlayingCard(suit: Suit.spades, rank: CardRank.three);
+      botPlayer.foot.add(lastCard);
+      gameState
+        ..turnPhase = TurnPhase.discard
+        ..hasDrawnFromDeck = true
+        ..finalTurnPhaseActive = true
+        ..playerWhoWentOutIndex = 0
+        ..playersAwaitingFinalTurn.add(1);
+
+      turnManager.absolutelyGuaranteedDiscard(botPlayer);
+
+      expect(botPlayer.currentHand, isEmpty);
+      expect(gameState.playersAwaitingFinalTurn, isEmpty);
+      expect(gameState.phase, isNot(GamePhase.playing));
+    });
+
     test('error decision recovers by completing turn instead of failing', () {
       botPlayer.dealHand([
         const PlayingCard(suit: Suit.hearts, rank: CardRank.five),

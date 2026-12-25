@@ -622,7 +622,13 @@ class BotTurnManager {
 
   void _finishForcedDiscard(Player botPlayer) {
     final turnAdvanced = handlePostDiscardState(botPlayer);
-    if (!turnAdvanced) {
+    // A forced discard bypasses GameState.discard, so play has not advanced yet
+    // even when handlePostDiscardState reports the turn as handled, as it does
+    // during final turns.
+    final stillThisTurn =
+        gameController.gameState.phase == GamePhase.playing &&
+        _isStillCurrentBot(botPlayer);
+    if (!turnAdvanced || stillThisTurn) {
       _completeTurnAndNotify(botPlayer);
     } else {
       onStateChanged();
