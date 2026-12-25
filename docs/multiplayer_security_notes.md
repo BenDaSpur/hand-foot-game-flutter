@@ -160,7 +160,8 @@ card that is not publicly visible.
   Firestore emulator (`firebase emulators:start`) plus `@firebase/rules-unit-testing`
   for rules coverage, and `MockNetworkAdapter` for the controller-side
   stitching.
-- Rules changes require `firebase deploy --only firestore:rules`. Deploy the
+- Rules changes require
+  `firebase --config firebase.firestore.json deploy --only firestore:rules`. Deploy the
   rules **after** clients that write the new shape are live, or in-flight games
   will break.
 - The subdocument split is a breaking wire-format change. Either version the

@@ -143,7 +143,7 @@ class AnalyticsConfigService {
           'Device type (for optimization)',
           'Game version (for compatibility)',
         ],
-        'retention': '30 days maximum',
+        'retention': 'Kept until deleted; no automatic purge',
       },
       'detailedLogging': {
         'enabled': isDetailedLoggingEnabled(),
@@ -157,14 +157,14 @@ class AnalyticsConfigService {
           'Risk assessment data',
           'Performance metrics',
         ],
-        'retention': '7 days maximum',
+        'retention': 'Kept until deleted; no automatic purge',
         'purpose': 'AI improvement and debugging only',
       },
       'dataSecurity': {
         'encryption': 'All data is encrypted in transit and at rest',
         'anonymization': 'No personally identifiable information is collected',
         'sharing': 'Data is never shared with third parties',
-        'deletion': 'Data can be deleted by disabling analytics',
+        'deletion': 'Disabling analytics stops collection; stored data is deleted on request',
       },
     };
   }
