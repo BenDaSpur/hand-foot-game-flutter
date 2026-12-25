@@ -393,6 +393,20 @@ class BotConfig {
   /// or complete an exit.
   static const int handPileWildReserve = 2;
 
+  /// Discard bonus for a single that fits none of the bot's melds, while it is
+  /// clearing the hand pile. Large enough to beat breaking up a pair.
+  static const int handPileSingleDiscardBonus = 400;
+
+  /// Extra discard bonus per copy of that rank already seen on the table.
+  static const int handPileSeenCopyDiscardBonus = 100;
+
+  /// Share of the usual opponent-feeding penalty applied to discards while the
+  /// bot is clearing the hand pile.
+  static const int handPileOpponentCautionPercent = 25;
+
+  /// With this few cards left in the hand pile, the discard pile is a setback.
+  static const int handPileSkipPickupMaxHand = 3;
+
   /// Discard penalty for pitching a high-value natural pair (9–A) before
   /// play-down. Late-round requirements (180–210) need that meld fuel.
   static const int prePlayDownMeldFuelHoldPenalty = 220;

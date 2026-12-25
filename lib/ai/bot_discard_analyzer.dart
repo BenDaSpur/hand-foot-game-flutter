@@ -122,6 +122,10 @@ class BotDiscardAnalyzer {
     // Protected wilds never reach here — [chooseCardToDiscard] drops them.
     score += 50 - card.pointValue;
 
+    // Reaching the foot matters more than denying opponents, so caution about
+    // their melds counts for less until the hand pile is gone.
+    final clearingHandPile = bot.hasPlayedDown && !bot.hasPickedUpFoot;
+
     // 3. DEFENSIVE: Check if opponents need this card (visible melds are
     // always scanned; the analyzer only adds tracked-rank intelligence)
     final opponentNeedScore = _calculateOpponentNeedScore(
@@ -130,7 +134,9 @@ class BotDiscardAnalyzer {
       analyzer,
       bot.id,
     );
-    score -= opponentNeedScore; // Reduce score if opponents need it
+    score -= clearingHandPile
+        ? opponentNeedScore * BotConfig.handPileOpponentCautionPercent ~/ 100
+        : opponentNeedScore; // Reduce score if opponents need it
 
     // 4. STRATEGIC: Duplicate ranks — keep at least one 4–8 pair as a generic
     // unlock key. Humans dump *singletons* of those ranks, not their last pair
@@ -139,6 +145,15 @@ class BotDiscardAnalyzer {
         .where((c) => c.rank == card.rank && !c.isWild)
         .length;
     final handSize = bot.currentHand.length;
+    if (clearingHandPile &&
+        sameRankCount == 1 &&
+        !card.isWild &&
+        !bot.melds.any((meld) => meld.rank == card.rank)) {
+      score +=
+          BotConfig.handPileSingleDiscardBonus +
+          BotConfig.handPileSeenCopyDiscardBonus *
+              _seenCopies(card.rank, gameState);
+    }
     if (sameRankCount >= 2) {
       if (handSize >= BotConfig.humanLargeHandDiscardThreshold &&
           _isHumanPreferredDiscardRank(card.rank) &&
@@ -327,6 +342,17 @@ class BotDiscardAnalyzer {
     }
 
     return score;
+  }
+
+  /// Copies every player has seen, which can no longer pair with one in hand.
+  int _seenCopies(CardRank rank, GameState gameState) {
+    bool matches(PlayingCard card) => card.rank == rank;
+    return gameState.discardPile.where(matches).length +
+        gameState.players
+            .expand((player) => player.melds)
+            .expand((meld) => meld.cards)
+            .where(matches)
+            .length;
   }
 
   /// Calculate how much opponents might want this card.

@@ -1,6 +1,7 @@
 import '../../models/card.dart';
 import '../../models/game_state.dart';
 import '../../models/player.dart';
+import '../bot_config.dart';
 import '../bot_decision.dart';
 import '../bot_discard_analyzer.dart';
 import '../bot_game_context.dart';
@@ -197,6 +198,12 @@ class TurnPlanner {
     required bool emptyHandPile,
   }) {
     if (context.turnPhase == TurnPhase.draw) {
+      if (!bot.hasPickedUpFoot &&
+          bot.currentHand.length <= BotConfig.handPileSkipPickupMaxHand) {
+        return candidates
+            .where((candidate) => candidate.kind == LegalActionKind.drawDeck)
+            .toList();
+      }
       if (canUnlock && !goOutThisTurn && !skipThrees) {
         final take = candidates
             .where((candidate) => candidate.kind == LegalActionKind.drawDiscard)
