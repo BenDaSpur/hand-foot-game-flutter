@@ -12,12 +12,8 @@ service cloud.firestore {
         && isValidGameCreation(request.resource.data);
       
       // Host, existing players, or a new player joining a waiting lobby may update
-      allow update: if request.auth != null && (
-        ((request.auth.uid == resource.data.hostId 
-            || request.auth.uid in getPlayerIds(resource.data))
-         && isValidGameUpdate(resource.data, request.resource.data))
-        || isPlayerJoining(resource.data, request.resource.data)
-      );
+      allow update: if request.auth != null
+        && isAllowedGameUpdate(resource.data, request.resource.data);
       
       // Host can delete their game; any authenticated client may delete stale
       // games eligible for the startup cleanup sweep (batch-safe across hosts).
@@ -44,7 +40,26 @@ service cloud.firestore {
       && data.players[0].id == data.hostId;
   }
   
-  function isValidGameUpdate(oldData, newData) {
+  // Player IDs are read once here and passed down: a request may evaluate at
+  // most 1000 expressions, and large games exceed that if they are re-read.
+  function isAllowedGameUpdate(oldData, newData) {
+    let oldIds = getPlayerIds(oldData.players);
+    let newIds = getPlayerIds(newData.players);
+    return ((request.auth.uid == oldData.hostId || request.auth.uid in oldIds)
+        && isValidGameUpdate(oldData, newData, oldIds, newIds))
+      || isPlayerJoining(oldData, newData, oldIds, newIds);
+  }
+
+  // Firestore allows at most 10 `let` bindings per function, so the checks are
+  // split into helpers.
+  function isValidGameUpdate(oldData, newData, oldIds, newIds) {
+    return isValidStatusChange(oldData, newData)
+      && isLobbyMetadataPreserved(oldData, newData)
+      && isApprovedGameStateUpdate(oldData, newData, oldIds, newIds)
+      && isPermittedPlayersUpdate(oldData, newData, oldIds, newIds);
+  }
+
+  function isValidStatusChange(oldData, newData) {
     let allowedStatusTransitions = [
       ['waiting', 'playing'],
       ['waiting', 'cancelled'],
@@ -66,32 +81,16 @@ service cloud.firestore {
     let hostAuthorizedForStatus = !hostOnlyTransition
       || request.auth.uid == oldData.hostId;
     
-    // Don't allow changing host
-    let hostUnchanged = oldData.hostId == newData.hostId;
-    
-    // Don't allow exceeding max players
-    let playerCountValid = newData.players.size() <= newData.maxPlayers;
+    return statusValid && hostAuthorizedForStatus;
+  }
 
-    // Field-level invariants for lobby/metadata fields.
-    let maxPlayersUnchanged = oldData.maxPlayers == newData.maxPlayers;
-    let createdAtUnchanged = oldData.createdAt == newData.createdAt;
-    let completedAtValid = immutableOrSetOnTerminal(
-      oldData, newData, 'completedAt'
-    );
-    let cleanupAtValid = immutableOrSetOnTerminal(
-      oldData, newData, 'cleanupAt'
-    );
-
-    return statusValid
-      && hostAuthorizedForStatus
-      && hostUnchanged
-      && playerCountValid
-      && maxPlayersUnchanged
-      && createdAtUnchanged
-      && completedAtValid
-      && cleanupAtValid
-      && isApprovedGameStateUpdate(oldData, newData)
-      && isPermittedPlayersUpdate(oldData, newData);
+  function isLobbyMetadataPreserved(oldData, newData) {
+    return oldData.hostId == newData.hostId
+      && newData.players.size() <= newData.maxPlayers
+      && oldData.maxPlayers == newData.maxPlayers
+      && oldData.createdAt == newData.createdAt
+      && immutableOrSetOnTerminal(oldData, newData, 'completedAt')
+      && immutableOrSetOnTerminal(oldData, newData, 'cleanupAt');
   }
 
   // completedAt/cleanupAt may be added when entering a terminal status; once
@@ -109,31 +108,31 @@ service cloud.firestore {
 
   // Supported players mutations: unchanged, self-leave, or same roster IDs
   // (display-name refresh on rejoin). Blocks arbitrary seat rewrites.
-  function isPermittedPlayersUpdate(oldData, newData) {
+  function isPermittedPlayersUpdate(oldData, newData, oldIds, newIds) {
     return playersUnchanged(oldData, newData)
-      || isPlayerLeaving(oldData, newData)
-      || isPlayerRosterIdentityPreserved(oldData, newData);
+      || isPlayerLeaving(oldData, newData, oldIds, newIds)
+      || isPlayerRosterIdentityPreserved(oldData, newData, oldIds, newIds);
   }
 
-  function isPlayerLeaving(oldData, newData) {
-    return request.auth.uid in getPlayerIds(oldData)
-      && !(request.auth.uid in getPlayerIds(newData))
+  function isPlayerLeaving(oldData, newData, oldIds, newIds) {
+    return request.auth.uid in oldIds
+      && !(request.auth.uid in newIds)
       && newData.players.size() == oldData.players.size() - 1
-      && getPlayerIds(oldData).hasAll(getPlayerIds(newData));
+      && oldIds.hasAll(newIds);
   }
 
-  function isPlayerRosterIdentityPreserved(oldData, newData) {
+  function isPlayerRosterIdentityPreserved(oldData, newData, oldIds, newIds) {
     return newData.players.size() == oldData.players.size()
-      && getPlayerIds(oldData).hasAll(getPlayerIds(newData))
-      && getPlayerIds(newData).hasAll(getPlayerIds(oldData));
+      && oldIds.hasAll(newIds)
+      && newIds.hasAll(oldIds);
   }
 
   // gameState may change only on start, in-game sync/finish, or mid-game leave.
-  function isApprovedGameStateUpdate(oldData, newData) {
+  function isApprovedGameStateUpdate(oldData, newData, oldIds, newIds) {
     return gameStateUnchanged(oldData, newData)
       || isStartGameStateWrite(oldData, newData)
       || isInGameStateSync(oldData, newData)
-      || isLeaveGameStateWrite(oldData, newData);
+      || isLeaveGameStateWrite(oldData, newData, oldIds, newIds);
   }
 
   function isStartGameStateWrite(oldData, newData) {
@@ -152,13 +151,13 @@ service cloud.firestore {
       );
   }
 
-  function isLeaveGameStateWrite(oldData, newData) {
-    return isPlayerLeaving(oldData, newData)
+  function isLeaveGameStateWrite(oldData, newData, oldIds, newIds) {
+    return isPlayerLeaving(oldData, newData, oldIds, newIds)
       && oldData.status == 'playing'
       && newData.status == 'playing';
   }
 
-  function isPlayerJoining(oldData, newData) {
+  function isPlayerJoining(oldData, newData, oldIds, newIds) {
     return oldData.status == 'waiting'
       && oldData.hostId == newData.hostId
       && oldData.maxPlayers == newData.maxPlayers
@@ -166,17 +165,26 @@ service cloud.firestore {
       && gameStateUnchanged(oldData, newData)
       && newData.players.size() == oldData.players.size() + 1
       && newData.players.size() <= newData.maxPlayers
-      && getPlayerIds(newData).hasAll(getPlayerIds(oldData))
-      && request.auth.uid in getPlayerIds(newData)
-      && !(request.auth.uid in getPlayerIds(oldData));
+      && newIds.hasAll(oldIds)
+      && request.auth.uid in newIds
+      && !(request.auth.uid in oldIds);
   }
 
   function gameStateUnchanged(oldData, newData) {
     return oldData.get('gameState', null) == newData.get('gameState', null);
   }
   
-  function getPlayerIds(gameData) {
-    return gameData.players.map(player, player.id);
+  // Rules have no loops or map(), so each roster size is spelled out. Games have
+  // at most 6 players (see isValidGameCreation).
+  function getPlayerIds(p) {
+    let size = p.size();
+    return size == 1 ? [p[0].id]
+      : size == 2 ? [p[0].id, p[1].id]
+      : size == 3 ? [p[0].id, p[1].id, p[2].id]
+      : size == 4 ? [p[0].id, p[1].id, p[2].id, p[3].id]
+      : size == 5 ? [p[0].id, p[1].id, p[2].id, p[3].id, p[4].id]
+      : size == 6 ? [p[0].id, p[1].id, p[2].id, p[3].id, p[4].id, p[5].id]
+      : [];
   }
 
   // Matches client cleanupExpiredGames / cleanupCompletedGames eligibility so
