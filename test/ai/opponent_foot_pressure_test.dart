@@ -76,10 +76,7 @@ void main() {
       final decision = botAI.makeDecision(bot, gameController);
 
       expect(decision.action, isNot('noMeld'));
-      expect(
-        decision.action,
-        anyOf('createMeld', 'addToMeld', 'createMultipleMelds'),
-      );
+      expect(decision.action, anyOf('createMeld', 'createMultipleMelds'));
     });
   });
 }

@@ -1,6 +1,5 @@
 import '../../config/game_config.dart';
 import '../../models/card.dart';
-import '../../models/meld.dart';
 import '../../models/player.dart';
 import '../bot_decision.dart';
 import '../bot_end_game_manager.dart';
@@ -82,24 +81,26 @@ class PileExit {
   }
 
   /// Wilds the table can still take once [groups] and [additions] are down.
+  /// One clean book takes none, because going out needs it.
   static int _wildRoom(
     Player bot,
     List<List<PlayingCard>> groups,
     List<PlayingCard> additions,
   ) {
+    final keptClean = bot.melds.where((meld) => meld.isClean).lastOrNull;
     var room = 0;
     for (final meld in bot.melds) {
-      if (!_isOnlyCleanBook(bot, meld)) {
+      if (!identical(meld, keptClean)) {
         room += _naturals(meld.cards) - _wilds(meld.cards);
       }
     }
     for (final card in additions) {
       final meld = bot.melds[bot.findMeldByRank(card.rank)];
-      room += _isOnlyCleanBook(bot, meld) ? 0 : 1;
+      room += identical(meld, keptClean) ? 0 : 1;
     }
     for (final group in groups) {
       final index = bot.findMeldByRank(_rankOf(group));
-      if (index == -1 || !_isOnlyCleanBook(bot, bot.melds[index])) {
+      if (index == -1 || !identical(bot.melds[index], keptClean)) {
         room += _naturals(group) - _wilds(group);
       }
     }
@@ -128,10 +129,6 @@ class PileExit {
     }
     return best;
   }
-
-  static bool _isOnlyCleanBook(Player bot, Meld meld) =>
-      meld.isClean &&
-      !bot.melds.any((other) => !identical(other, meld) && other.isClean);
 
   static int _wilds(List<PlayingCard> cards) =>
       cards.where((card) => card.isWild).length;

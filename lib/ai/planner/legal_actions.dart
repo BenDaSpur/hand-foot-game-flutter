@@ -149,12 +149,11 @@ class LegalActionGenerator {
       }
     }
 
-    final additions = meldAnalyzer
+    final eligibleAdditions = meldAnalyzer
         .findCardsToAddToExistingMelds(bot, controller)
         .where((addition) => !BotMeldAnalyzer.isHardBlockedAddition(addition))
         .where((addition) => BotEndGameManager.isSafeAddToMeld(bot, addition))
         .where((addition) => !_spendsReservedWild(bot, addition))
-        .where((addition) => !_wastesFootWild(bot, addition))
         .where(
           (addition) =>
               forceSpendKeys ||
@@ -166,6 +165,7 @@ class LegalActionGenerator {
               ),
         )
         .toList();
+    final additions = _withoutWastedFootWilds(bot, eligibleAdditions);
     if (additions.isNotEmpty) {
       actions.add(
         LegalCandidate(
@@ -188,7 +188,7 @@ class LegalActionGenerator {
       possible = _filterLiveKeyMelds(bot, possible, liveTop);
     }
     possible = possible
-        .where((meld) => !_dipsIntoWildReserve(bot, meld))
+        .where((meld) => !_dipsIntoWildReserve(bot, [meld]))
         .toList();
     if (_isDumpingFoot(bot)) {
       possible = possible
@@ -274,32 +274,51 @@ class LegalActionGenerator {
   }
 
   /// Off the foot, the last wilds are worth more in hand: they turn a later
-  /// pair into a meld, which is usually what completes an exit.
-  bool _dipsIntoWildReserve(Player bot, Iterable<PlayingCard> cards) {
-    if (bot.hasPickedUpFoot || cards.length >= GameConfig.bookSize) {
+  /// pair into a meld, which is usually what completes an exit. A finished book
+  /// is worth the wild, so only plays short of a book count against the reserve.
+  bool _dipsIntoWildReserve(Player bot, List<List<PlayingCard>> plays) {
+    if (bot.hasPickedUpFoot) {
       return false;
     }
-    final spent = cards.where((card) => card.isWild).length;
-    final held = bot.currentHand.where((card) => card.isWild).length;
-    return spent > 0 && held - spent < BotConfig.handPileWildReserve;
+    int wildsIn(Iterable<PlayingCard> cards) =>
+        cards.where((card) => card.isWild).length;
+    final spent = wildsIn(plays.expand((play) => play));
+    final spentShortOfBook = wildsIn(
+      plays
+          .where((play) => play.length < GameConfig.bookSize)
+          .expand((play) => play),
+    );
+    return spentShortOfBook > 0 &&
+        wildsIn(bot.currentHand) - spent < BotConfig.handPileWildReserve;
   }
 
   bool _spendsReservedWild(Player bot, Map<String, dynamic> addition) {
     final card = addition['card'] as PlayingCard;
     final meld = addition['meld'] as Meld;
     final finishesBook = meld.cards.length == GameConfig.bookSize - 1;
-    return !finishesBook && _dipsIntoWildReserve(bot, [card]);
+    return !finishesBook &&
+        _dipsIntoWildReserve(bot, [
+          [card],
+        ]);
   }
 
   /// On the foot, a wild on a finished book scores its face value. The same
   /// wild on an unfinished pile can be the card that makes the next book.
-  bool _wastesFootWild(Player bot, Map<String, dynamic> addition) {
-    final card = addition['card'] as PlayingCard;
-    final meld = addition['meld'] as Meld;
-    return bot.hasPickedUpFoot &&
-        card.isWild &&
-        meld.isBook &&
-        bot.melds.any((other) => !other.isBook && other.canAddCard(card));
+  List<Map<String, dynamic>> _withoutWastedFootWilds(
+    Player bot,
+    List<Map<String, dynamic>> additions,
+  ) {
+    bool isWild(Map<String, dynamic> addition) =>
+        (addition['card'] as PlayingCard).isWild;
+    bool isOnBook(Map<String, dynamic> addition) =>
+        (addition['meld'] as Meld).isBook;
+    if (!bot.hasPickedUpFoot ||
+        !additions.any((addition) => isWild(addition) && !isOnBook(addition))) {
+      return additions;
+    }
+    return additions
+        .where((addition) => !isWild(addition) || !isOnBook(addition))
+        .toList();
   }
 
   bool _isDumpingFoot(Player bot) =>
@@ -330,7 +349,7 @@ class LegalActionGenerator {
     if (filtered.length < 2) {
       return;
     }
-    if (_dipsIntoWildReserve(bot, filtered.expand((meld) => meld))) {
+    if (_dipsIntoWildReserve(bot, filtered)) {
       return;
     }
     if (!BotEndGameManager.isSafeCreateMultipleMelds(bot, filtered)) {

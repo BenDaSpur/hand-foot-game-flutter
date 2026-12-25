@@ -4,6 +4,7 @@ import 'package:hand_foot_game_flutter/models/player.dart';
 import 'package:hand_foot_game_flutter/models/game_state.dart';
 import 'package:hand_foot_game_flutter/models/meld.dart';
 import 'package:hand_foot_game_flutter/game/game_controller.dart';
+import 'package:hand_foot_game_flutter/ai/bot_config.dart';
 import 'package:hand_foot_game_flutter/ai/enhanced_bot_ai.dart';
 
 void main() {
@@ -52,25 +53,24 @@ void main() {
         anyOf(equals('createMeld'), equals('createMultipleMelds')),
       );
 
-      // Should create melds that include some natural cards
-      if (decision.action == 'createMeld') {
-        final meldCards = decision.data as List<PlayingCard>;
-        expect(meldCards.length, greaterThanOrEqualTo(2));
-
-        // Allow some wild cards in the meld, but should have at least 2 naturals
-        final naturalCards = meldCards.where((card) => !card.isWild).toList();
-        expect(naturalCards.length, greaterThanOrEqualTo(2));
-      } else if (decision.action == 'createMultipleMelds') {
-        final multipleMelds = decision.data as List<List<PlayingCard>>;
-        expect(multipleMelds.length, greaterThanOrEqualTo(1));
-        expect(multipleMelds.first.length, greaterThanOrEqualTo(2));
-
-        // Check naturals in first meld
-        final firstMeldNaturals = multipleMelds.first
-            .where((card) => !card.isWild)
-            .toList();
-        expect(firstMeldNaturals.length, greaterThanOrEqualTo(2));
+      final melds = decision.action == 'createMeld'
+          ? [decision.data as List<PlayingCard>]
+          : decision.data as List<List<PlayingCard>>;
+      for (final meld in melds) {
+        expect(
+          meld.where((card) => !card.isWild).length,
+          greaterThanOrEqualTo(2),
+        );
       }
+      const wildsDealt = 5;
+      final wildsSpent = melds
+          .expand((meld) => meld)
+          .where((card) => card.isWild)
+          .length;
+      expect(
+        wildsDealt - wildsSpent,
+        greaterThanOrEqualTo(BotConfig.handPileWildReserve),
+      );
     });
 
     test(

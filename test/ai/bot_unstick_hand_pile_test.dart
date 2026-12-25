@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hand_foot_game_flutter/ai/bot_config.dart';
+import 'package:hand_foot_game_flutter/ai/bot_discard_analyzer.dart';
+import 'package:hand_foot_game_flutter/ai/bot_game_context.dart';
+import 'package:hand_foot_game_flutter/ai/bot_meld_analyzer.dart';
 import 'package:hand_foot_game_flutter/ai/bot_personality.dart';
 import 'package:hand_foot_game_flutter/ai/enhanced_bot_ai.dart';
+import 'package:hand_foot_game_flutter/ai/planner/legal_actions.dart';
+import 'package:hand_foot_game_flutter/ai/planner/pile_exit.dart';
 import 'package:hand_foot_game_flutter/game/game_controller.dart';
 import 'package:hand_foot_game_flutter/models/card.dart';
 import 'package:hand_foot_game_flutter/models/game_state.dart';
@@ -215,8 +220,95 @@ void main() {
           bot.melds.singleWhere((m) => m.rank == CardRank.queen).cards,
           hasLength(7),
         );
+        expect(
+          bot.melds.singleWhere((m) => m.rank == CardRank.jack).cards,
+          hasLength(6),
+        );
+        expect(bot.foot.where((card) => card.isWild), isEmpty);
       },
     );
+
+    test(
+      'on foot, a wild goes to a finished book when no pile may take it',
+      () {
+        bot
+          ..hasPickedUpFoot = true
+          ..melds.addAll([
+            _meld(CardRank.ace, naturals: 7),
+            _meld(CardRank.queen, naturals: 6, wilds: 1),
+            _meld(CardRank.jack, naturals: 4),
+          ]);
+        deal([
+          ..._cards(CardRank.two, 1),
+          for (final rank in _loose) ..._cards(rank, 1),
+        ]);
+        startPhase(TurnPhase.meld, pile: _cards(CardRank.three, 1));
+
+        playMeldPhase(botAI, controller, bot);
+
+        expect(bot.foot.map((card) => card.rank), _loose);
+      },
+    );
+
+    test('discards a three before a loose single', () {
+      human
+        ..hasPlayedDown = true
+        ..melds.add(_meld(CardRank.four, naturals: 7));
+      while (human.hand.length > 9) {
+        human.hand.removeLast();
+      }
+      deal([
+        const PlayingCard(suit: Suit.spades, rank: CardRank.three),
+        ..._cards(CardRank.four, 1),
+        ..._cards(CardRank.nine, 2),
+      ]);
+      startPhase(TurnPhase.discard, pile: _cards(CardRank.seven, 1));
+
+      expect(discardChoice().rank, CardRank.three);
+    });
+
+    test('several small melds do not count as a book for the wild reserve', () {
+      bot.melds.addAll([
+        _meld(CardRank.nine, naturals: 7),
+        _meld(CardRank.ten, naturals: 3, wilds: 2),
+      ]);
+      deal([
+        ..._cards(CardRank.queen, 4),
+        ..._cards(CardRank.king, 4),
+        ..._cards(CardRank.ace, 2),
+        ..._cards(CardRank.two, 1),
+        for (final rank in _loose.take(2)) ..._cards(rank, 1),
+      ]);
+      startPhase(TurnPhase.meld, pile: _cards(CardRank.three, 1));
+
+      final actions =
+          LegalActionGenerator(
+            meldAnalyzer: BotMeldAnalyzer(),
+            discardAnalyzer: BotDiscardAnalyzer(),
+          ).generate(
+            bot,
+            BotGameContext(controller.gameState, controller),
+            liveKeyRanks: const {},
+            liveTop: null,
+            forceSpendKeys: true,
+            emptyHandPile: true,
+          );
+
+      expect(
+        actions.map((action) => action.kind),
+        isNot(contains(LegalActionKind.maximalBurst)),
+      );
+    });
+
+    test('an exit that needs both clean books is not started', () {
+      bot.melds.addAll([
+        _meld(CardRank.ace, naturals: 7),
+        _meld(CardRank.queen, naturals: 7),
+      ]);
+      deal(_cards(CardRank.two, 9));
+
+      expect(PileExit.nextPlay(bot), isNull);
+    });
   });
 }
 

@@ -64,6 +64,13 @@ class BotDiscardAnalyzer {
       }
     }
 
+    // Also an exclusion: discard bonuses can add up to more than a black 3's
+    // score, and a 3 can never be melded.
+    final threes = candidates.where((card) => card.isThree).toList();
+    if (threes.isNotEmpty) {
+      candidates = threes;
+    }
+
     // Score each card (higher = more likely to discard)
     final scoredCards = <PlayingCard, int>{};
 

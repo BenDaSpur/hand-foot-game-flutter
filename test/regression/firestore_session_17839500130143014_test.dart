@@ -108,11 +108,10 @@ void main() {
 
         final decision = botAI.makeDecision(carl, gameController);
 
-        expect(decision.action, isNot('noMeld'));
-        expect(
-          decision.action,
-          anyOf('addToMeld', 'createMeld', 'createMultipleMelds'),
-        );
+        expect(decision.action, 'addToMeld');
+        final addition = decision.data as Map<String, dynamic>;
+        expect((addition['card'] as PlayingCard).rank, CardRank.ten);
+        expect(carl.melds[addition['meldIndex'] as int].rank, CardRank.ten);
       },
     );
 
