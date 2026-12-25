@@ -155,6 +155,7 @@ class LegalActionGenerator {
         .findCardsToAddToExistingMelds(bot, controller)
         .where((addition) => !BotMeldAnalyzer.isHardBlockedAddition(addition))
         .where((addition) => BotEndGameManager.isSafeAddToMeld(bot, addition))
+        .where((addition) => !_spendsReservedWild(bot, addition))
         .where(
           (addition) =>
               forceSpendKeys ||
@@ -187,6 +188,9 @@ class LegalActionGenerator {
     if (!forceSpendKeys) {
       possible = _filterLiveKeyMelds(bot, possible, liveTop);
     }
+    possible = possible
+        .where((meld) => !_dipsIntoWildReserve(bot, meld))
+        .toList();
     if (_isDumpingFoot(bot)) {
       possible = possible
           .where((meld) => _leavesAtMostOne(bot, meld.length))
@@ -270,6 +274,24 @@ class LegalActionGenerator {
     }).toList();
   }
 
+  /// Off the foot, the last wilds are worth more in hand: they turn a later
+  /// pair into a meld, which is usually what completes an exit.
+  bool _dipsIntoWildReserve(Player bot, Iterable<PlayingCard> cards) {
+    if (bot.hasPickedUpFoot || cards.length >= GameConfig.bookSize) {
+      return false;
+    }
+    final spent = cards.where((card) => card.isWild).length;
+    final held = bot.currentHand.where((card) => card.isWild).length;
+    return spent > 0 && held - spent < BotConfig.handPileWildReserve;
+  }
+
+  bool _spendsReservedWild(Player bot, Map<String, dynamic> addition) {
+    final card = addition['card'] as PlayingCard;
+    final meld = addition['meld'] as Meld;
+    final finishesBook = meld.cards.length == GameConfig.bookSize - 1;
+    return !finishesBook && _dipsIntoWildReserve(bot, [card]);
+  }
+
   bool _isDumpingFoot(Player bot) =>
       bot.hasPickedUpFoot && bot.canGoOutWithBooks;
 
@@ -296,6 +318,9 @@ class LegalActionGenerator {
     }
     final filtered = BotMeldAnalyzer.filterCleanLaneMeldCandidates(bot, combo);
     if (filtered.length < 2) {
+      return;
+    }
+    if (_dipsIntoWildReserve(bot, filtered.expand((meld) => meld))) {
       return;
     }
     if (!BotEndGameManager.isSafeCreateMultipleMelds(bot, filtered)) {

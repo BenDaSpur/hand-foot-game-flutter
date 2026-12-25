@@ -389,6 +389,10 @@ class BotConfig {
   /// 2026.10-force-foot: humans ~3.8 books, bots ~1.9 — raise catch-up).
   static const int onFootBookCatchUpBonus = 280;
 
+  /// Wilds a played-down bot keeps on the hand pile until they finish a book
+  /// or complete an exit.
+  static const int handPileWildReserve = 2;
+
   /// Discard penalty for pitching a high-value natural pair (9–A) before
   /// play-down. Late-round requirements (180–210) need that meld fuel.
   static const int prePlayDownMeldFuelHoldPenalty = 220;
