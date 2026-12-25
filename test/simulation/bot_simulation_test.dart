@@ -31,8 +31,10 @@ void main() {
   test(
     'large bot simulation report',
     () async {
+      final games = _readInt('BOT_SIM_GAMES', fallback: 400);
+      expect(games, isPositive, reason: 'BOT_SIM_GAMES must be at least 1');
       final result = await BotSimulator().run(
-        games: _readInt('BOT_SIM_GAMES', fallback: 400),
+        games: games,
         firstSeed: _readInt('BOT_SIM_FIRST_SEED', fallback: 1),
       );
 

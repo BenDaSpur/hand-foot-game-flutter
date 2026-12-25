@@ -195,13 +195,14 @@ class HumanLikePlayer {
         group.add(wilds.removeLast());
       }
     }
+    // Going out needs a clean book, so one of them takes no wilds.
+    final keptClean = player.melds.where((meld) => meld.isClean).lastOrNull;
     for (final meld in player.melds) {
       var room =
           meld.cards.where((card) => !card.isWild).length -
           meld.cards.where((card) => card.isWild).length;
-      final protected =
-          !player.hasCleanBook || (meld.isBook && _cleanBooks(player) == 1);
-      if (protected && !meld.cards.any((card) => card.isWild)) {
+      final isNatural = !meld.cards.any((card) => card.isWild);
+      if (identical(meld, keptClean) || (keptClean == null && isNatural)) {
         continue;
       }
       while (room > 0 && wilds.isNotEmpty) {
@@ -274,9 +275,6 @@ class HumanLikePlayer {
 
     return player.currentHand.reduce((a, b) => cost(b) < cost(a) ? b : a);
   }
-
-  int _cleanBooks(Player player) =>
-      player.melds.where((meld) => meld.isBook && meld.isClean).length;
 
   int _meldIndex(Player player, CardRank rank) =>
       player.melds.indexWhere((meld) => meld.rank == rank);
