@@ -30,10 +30,6 @@ void main() {
       controller.gameState.currentPlayerIndex = 1;
     });
 
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-    });
-
     test(
       'hard-takes discard pile at postPlayDownHardTakePileSize after play-down',
       () {

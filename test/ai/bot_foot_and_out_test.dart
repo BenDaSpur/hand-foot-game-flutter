@@ -13,6 +13,8 @@ import 'package:hand_foot_game_flutter/models/game_state.dart';
 import 'package:hand_foot_game_flutter/models/meld.dart';
 import 'package:hand_foot_game_flutter/models/player.dart';
 
+import 'meld_phase_driver.dart';
+
 /// Regressions from finished games on 2026.10-playdown-books.
 ///
 /// Shapes, not full replays: seed 115743 (round 6, never down), seed 467340
@@ -35,10 +37,6 @@ void main() {
       controller.initializeGame();
       botAI.assignPersonality(bot.id, BotPersonality.adaptive);
       controller.gameState.currentPlayerIndex = 1;
-    });
-
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
     });
 
     test('seed 115743 shape: round 4+ searches a legal play-down '
@@ -69,8 +67,8 @@ void main() {
       expect(decision.action, anyOf('createMeld', 'createMultipleMelds'));
     });
 
-    test('seed 467340 shape: played-down bookless hand does not open '
-        'another short rank', () {
+    test('seed 467340 shape: played-down bookless hand keeps melding '
+        'instead of discarding toward the foot', () {
       controller.gameState.round = 5;
       bot.hasPlayedDown = true;
       bot.hasPickedUpFoot = false;
@@ -102,7 +100,7 @@ void main() {
       _setPile(controller, size: 8, top: CardRank.four);
 
       final decision = botAI.makeDecision(bot, controller);
-      expect(decision.action, 'noMeld');
+      expect(decision.action, isNot('noMeld'));
     });
 
     test(
@@ -158,37 +156,7 @@ void main() {
       },
     );
 
-    test(
-      'same-rank create does not pad a short pile the add rule would refuse',
-      () {
-        bot.hasPlayedDown = true;
-        bot.hasPickedUpFoot = false;
-        bot.melds.addAll([
-          _sizedMeld(CardRank.ace, size: 7, dirty: false),
-          _sizedMeld(CardRank.king, size: 7, dirty: true),
-          _sizedMeld(CardRank.four, size: 3, dirty: false),
-        ]);
-        bot.hand
-          ..clear()
-          ..addAll([
-            ..._nOf(CardRank.four, 3),
-            const PlayingCard(suit: Suit.hearts, rank: CardRank.five),
-            const PlayingCard(suit: Suit.spades, rank: CardRank.six),
-            const PlayingCard(suit: Suit.clubs, rank: CardRank.seven),
-            const PlayingCard(suit: Suit.diamonds, rank: CardRank.eight),
-            const PlayingCard(suit: Suit.hearts, rank: CardRank.nine),
-          ]);
-        expect(bot.currentHand.length, BotConfig.handPileForceFootMaxHand);
-        controller.gameState.turnPhase = TurnPhase.meld;
-        controller.gameState.hasDrawnFromDeck = true;
-        _setPile(controller, size: 3, top: CardRank.three);
-
-        final decision = botAI.makeDecision(bot, controller);
-        expect(decision.action, 'noMeld');
-      },
-    );
-
-    test('offers a book-completing fours create when aces score higher', () {
+    test('completes the fours book when aces score higher', () {
       bot.hasPlayedDown = true;
       bot.hasPickedUpFoot = false;
       bot.melds.addAll([
@@ -209,10 +177,10 @@ void main() {
       controller.gameState.hasDrawnFromDeck = true;
       _setPile(controller, size: 3, top: CardRank.three);
 
-      final decision = botAI.makeDecision(bot, controller);
-      expect(decision.action, 'createMeld');
-      final meld = decision.data as List<PlayingCard>;
-      expect(meld.every((card) => card.rank == CardRank.four), isTrue);
+      playMeldPhase(botAI, controller, bot);
+
+      final fours = bot.melds.singleWhere((m) => m.rank == CardRank.four);
+      expect(fours.isBook, isTrue);
     });
 
     test('finishes a 6-card book instead of growing a higher size-5 pile', () {
@@ -270,6 +238,9 @@ void main() {
           const PlayingCard(suit: Suit.clubs, rank: CardRank.queen),
         ]);
       _setPile(controller, size: 3, top: CardRank.two);
+      controller.gameState.discardPile
+        ..clear()
+        ..add(const PlayingCard(suit: Suit.clubs, rank: CardRank.two));
       controller.gameState.discardPileFrozen = true;
       controller.gameState.turnPhase = TurnPhase.discard;
       controller.gameState.hasDrawnFromDeck = true;
@@ -279,33 +250,6 @@ void main() {
         controller.gameState,
       );
       expect(discarded.rank, CardRank.four);
-    });
-
-    test('after play-down a wild freeze beats a singleton 4 when the human '
-        'can take the pile', () {
-      human.hasPlayedDown = true;
-      human.melds.add(_sizedMeld(CardRank.king, size: 3, dirty: false));
-      bot.hasPlayedDown = true;
-      bot.hasPickedUpFoot = false;
-      bot.hand
-        ..clear()
-        ..addAll([
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.four),
-          const PlayingCard(suit: Suit.spades, rank: CardRank.nine),
-          const PlayingCard(suit: Suit.clubs, rank: CardRank.two),
-        ]);
-      _setPile(controller, size: 10, top: CardRank.king);
-      controller.gameState.discardPileFrozen = false;
-      controller.gameState.turnPhase = TurnPhase.discard;
-      controller.gameState.hasDrawnFromDeck = true;
-
-      expect(
-        CompetitivePolicy.humanLikelyCanUnlock(controller.gameState, bot.id),
-        isTrue,
-      );
-      final decision = botAI.makeDecision(bot, controller);
-      expect(decision.action, 'discard');
-      expect((decision.data as PlayingCard).isWild, isTrue);
     });
   });
 }

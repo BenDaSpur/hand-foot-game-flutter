@@ -15,13 +15,17 @@ import 'bot_simulator.dart';
 ///
 /// Set `BOT_SIM_FIRST_SEED` to check a change on games it was not tuned on.
 void main() {
-  test('bots finish every game in a small fixed-seed run', () async {
+  test('bots finish every game and usually reach their foot', () async {
     const games = 12;
+    // Reached 60% of rounds on 2026.10-playdown-books, the last version that
+    // left bots stuck on the hand pile.
+    const minFootRate = 0.8;
     final result = await BotSimulator().run(games: games);
 
     printOnFailure('$result');
     expect(result.games, games);
     expect(result.unfinishedGames, 0);
+    expect(result.botSummary.footRate, greaterThan(minFootRate));
   });
 
   test(

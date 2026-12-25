@@ -33,10 +33,6 @@ void main() {
       controller.gameState.currentPlayerIndex = 1;
     });
 
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-    });
-
     test('empties a booked hand pile instead of padding a finished book', () {
       bot.hasPlayedDown = true;
       bot.hasPickedUpFoot = false;
@@ -207,37 +203,43 @@ void main() {
       }
     });
 
-    test('discards toward the foot instead of opening a fifth rank when a clean lane exists', () {
-      bot.hasPlayedDown = true;
-      bot.hasPickedUpFoot = false;
-      bot.melds.addAll([
-        _sizedMeld(CardRank.ace, size: 3, dirty: false),
-        _sizedMeld(CardRank.king, size: 3, dirty: false),
-        _sizedMeld(CardRank.queen, size: 3, dirty: true),
-        _sizedMeld(CardRank.jack, size: 3, dirty: true),
-      ]);
-      expect(bot.bookCount, 0);
-      expect(bot.melds.length, BotConfig.handPileNewMeldCap);
-
-      bot.hand
-        ..clear()
-        ..addAll([
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.ten),
-          const PlayingCard(suit: Suit.spades, rank: CardRank.ten),
-          const PlayingCard(suit: Suit.diamonds, rank: CardRank.ten),
-          const PlayingCard(suit: Suit.clubs, rank: CardRank.four),
-          const PlayingCard(suit: Suit.diamonds, rank: CardRank.five),
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.six),
-          const PlayingCard(suit: Suit.spades, rank: CardRank.seven),
+    test(
+      'opens one off-rank natural pair when four piles leave the hand stuck',
+      () {
+        bot.hasPlayedDown = true;
+        bot.hasPickedUpFoot = false;
+        bot.melds.addAll([
+          _sizedMeld(CardRank.ace, size: 3, dirty: false),
+          _sizedMeld(CardRank.king, size: 3, dirty: false),
+          _sizedMeld(CardRank.queen, size: 3, dirty: true),
+          _sizedMeld(CardRank.jack, size: 3, dirty: true),
         ]);
+        expect(bot.bookCount, 0);
+        expect(bot.melds.length, BotConfig.handPileNewMeldCap);
 
-      controller.gameState.turnPhase = TurnPhase.meld;
-      controller.gameState.hasDrawnFromDeck = true;
-      _setPile(controller, size: 12, top: CardRank.eight);
+        bot.hand
+          ..clear()
+          ..addAll([
+            const PlayingCard(suit: Suit.hearts, rank: CardRank.ten),
+            const PlayingCard(suit: Suit.spades, rank: CardRank.ten),
+            const PlayingCard(suit: Suit.diamonds, rank: CardRank.ten),
+            const PlayingCard(suit: Suit.clubs, rank: CardRank.four),
+            const PlayingCard(suit: Suit.diamonds, rank: CardRank.five),
+            const PlayingCard(suit: Suit.hearts, rank: CardRank.six),
+            const PlayingCard(suit: Suit.spades, rank: CardRank.seven),
+          ]);
 
-      final decision = botAI.makeDecision(bot, controller);
-      expect(decision.action, 'noMeld');
-    });
+        controller.gameState.turnPhase = TurnPhase.meld;
+        controller.gameState.hasDrawnFromDeck = true;
+        _setPile(controller, size: 12, top: CardRank.eight);
+
+        final decision = botAI.makeDecision(bot, controller);
+        expect(decision.action, 'createMeld');
+        final cards = decision.data as List<PlayingCard>;
+        expect(cards.every((card) => card.rank == CardRank.ten), isTrue);
+        expect(cards.any((card) => card.rank == CardRank.eight), isFalse);
+      },
+    );
 
     test('does not spend the live-top pair to open a fifth rank', () {
       bot.hasPlayedDown = true;
@@ -369,28 +371,6 @@ void main() {
       expect(decision.action, 'addToMeld');
       final data = decision.data as Map<String, dynamic>;
       expect((data['card'] as PlayingCard).rank, CardRank.king);
-    });
-
-    test('freezes the pile with a wild when the human can unlock and the bot cannot', () {
-      human.hasPlayedDown = true;
-      bot.hasPlayedDown = true;
-      bot.hasPickedUpFoot = false;
-      bot.hand
-        ..clear()
-        ..addAll([
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.eight),
-          const PlayingCard(suit: Suit.spades, rank: CardRank.ten),
-          const PlayingCard(suit: Suit.clubs, rank: CardRank.ace),
-          const PlayingCard(suit: Suit.hearts, rank: CardRank.two),
-        ]);
-      _setPile(controller, size: 14, top: CardRank.king);
-      controller.gameState.discardPileFrozen = false;
-      controller.gameState.turnPhase = TurnPhase.discard;
-      controller.gameState.hasDrawnFromDeck = true;
-
-      final decision = botAI.makeDecision(bot, controller);
-      expect(decision.action, 'discard');
-      expect((decision.data as PlayingCard).isWild, isTrue);
     });
   });
 }

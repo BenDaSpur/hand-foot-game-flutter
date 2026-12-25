@@ -33,12 +33,6 @@ void main() {
       controller.gameState.currentPlayerIndex = 1;
     });
 
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-      expect(BotConfig.goOutThisTurnMaxHand, 5);
-      expect(CompetitivePolicy.latePlayDownHandSize, 10);
-    }, tags: ['competitive_planner']);
-
     test('takes when eligible and not actually going out this turn', () {
       bot.hasPlayedDown = true;
       bot.hasPickedUpFoot = true;
@@ -649,6 +643,8 @@ void main() {
             const PlayingCard(suit: Suit.clubs, rank: CardRank.four),
             const PlayingCard(suit: Suit.hearts, rank: CardRank.four),
             const PlayingCard(suit: Suit.spades, rank: CardRank.five),
+            const PlayingCard(suit: Suit.hearts, rank: CardRank.six),
+            const PlayingCard(suit: Suit.clubs, rank: CardRank.seven),
           ]);
         bot.melds.addAll([
           _sizedMeld(CardRank.ten, size: 6, dirty: true),

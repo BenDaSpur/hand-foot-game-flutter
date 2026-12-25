@@ -29,10 +29,6 @@ void main() {
       controller.gameState.currentPlayerIndex = 1;
     });
 
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-    });
-
     test(
       'emergency hand size still hard-takes unlockable fat pile in draw',
       () {

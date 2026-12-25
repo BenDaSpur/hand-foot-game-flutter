@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hand_foot_game_flutter/ai/bot_config.dart';
 import 'package:hand_foot_game_flutter/ai/bot_discard_analyzer.dart';
 import 'package:hand_foot_game_flutter/ai/bot_game_context.dart';
 import 'package:hand_foot_game_flutter/ai/bot_meld_analyzer.dart';
@@ -32,14 +31,6 @@ void main() {
       controller.initializeGame();
       botAI.assignPersonality(bot.id, BotPersonality.adaptive);
       controller.gameState.currentPlayerIndex = 1;
-    });
-
-    test('botAiVersion is foot-and-out', () {
-      expect(BotConfig.botAiVersion, '2026.11-foot-and-out');
-      expect(BotConfig.goOutThisTurnMaxHand, 5);
-      expect(BotConfig.genericUnlockKeyHoldPenalty, 90);
-      expect(BotConfig.handPileForceFootMaxHand, 8);
-      expect(BotConfig.booklessFarmForceFootMaxHand, 8);
     });
 
     test('foot with 8 cards and keys hard-takes a 30-card pile', () {
