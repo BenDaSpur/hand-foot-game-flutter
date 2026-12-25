@@ -40,9 +40,8 @@ Map<String, dynamic> privacyInfo = AnalyticsConfigService.getPrivacyInfo();
 ```
 
 ### Data Retention
-- **Basic Analytics**: 30 days maximum
-- **Detailed Logging**: 7 days maximum  
-- **Automatic Cleanup**: Old data is automatically purged
+- **No automatic purge**: Analytics documents are kept until someone deletes
+  them. This matches the in-app privacy policy.
 - **User Deletion**: Users can request complete data deletion
 
 ## Firebase Collections
@@ -297,7 +296,7 @@ await GameAnalyticsLogger.endGameSession(
 
 ### Data Protection
 - All data transmission uses HTTPS encryption
-- Firebase security rules prevent unauthorized access
+- `firestore.rules` makes analytics write-only for signed-in clients; run `npm ci && npm test` in `firestore_tests/` after changing it (needs Java 21+)
 - No personally identifiable information is collected
 - Device IDs are hashed for anonymization
 
@@ -305,7 +304,7 @@ await GameAnalyticsLogger.endGameSession(
 - Clear opt-in/opt-out controls
 - Transparent data usage explanation
 - User-initiated data deletion
-- Minimal data retention periods
+- Retention stated in the privacy policy (no automatic purge)
 
 ### User Rights
 - **Access**: View what data is collected via privacy info
@@ -324,7 +323,7 @@ await GameAnalyticsLogger.endGameSession(
 ### Resource Usage
 - **Memory**: <5MB additional overhead
 - **Network**: ~10KB per game session
-- **Storage**: Automatic cleanup prevents accumulation
+- **Storage**: Grows over time; analytics are not cleaned up automatically
 - **Battery**: Minimal impact due to efficient batching
 
 ## Troubleshooting
