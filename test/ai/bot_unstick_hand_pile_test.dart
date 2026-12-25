@@ -309,6 +309,40 @@ void main() {
 
       expect(PileExit.nextPlay(bot), isNull);
     });
+
+    for (final order in [
+      [CardRank.ace, CardRank.queen],
+      [CardRank.queen, CardRank.ace],
+    ]) {
+      test(
+        'an exit keeps the smaller clean book, ${order.first.name} first',
+        () {
+          bot.melds.addAll([
+            for (final rank in order)
+              _meld(rank, naturals: rank == CardRank.ace ? 7 : 9),
+          ]);
+          deal([..._cards(CardRank.two, 9), ..._cards(CardRank.five, 1)]);
+          startPhase(TurnPhase.meld, pile: _cards(CardRank.three, 1));
+
+          while (true) {
+            final play = PileExit.nextPlay(bot);
+            if (play == null) {
+              break;
+            }
+            final data = play.decision.data as Map<String, dynamic>;
+            final card = data['card'] as PlayingCard;
+            expect(bot.melds[data['meldIndex'] as int].addCard(card), isTrue);
+            bot.hand.remove(card);
+          }
+
+          expect(bot.hand.map((card) => card.rank), [CardRank.five]);
+          expect(
+            bot.melds.singleWhere((meld) => meld.isClean).rank,
+            CardRank.ace,
+          );
+        },
+      );
+    }
   });
 }
 

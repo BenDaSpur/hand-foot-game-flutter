@@ -1,5 +1,6 @@
 import '../../config/game_config.dart';
 import '../../models/card.dart';
+import '../../models/meld.dart';
 import '../../models/player.dart';
 import '../bot_decision.dart';
 import '../bot_end_game_manager.dart';
@@ -38,7 +39,7 @@ class PileExit {
     }
 
     final spareWilds = wilds.length - pairsNeedingWild;
-    final unplacedWilds = spareWilds - _wildRoom(bot, groups, additions);
+    final unplacedWilds = spareWilds - _wildRoom(bot, hand, groups, additions);
     if (stranded + (unplacedWilds > 0 ? unplacedWilds : 0) > 1) {
       return null;
     }
@@ -81,13 +82,20 @@ class PileExit {
   }
 
   /// Wilds the table can still take once [groups] and [additions] are down.
-  /// One clean book takes none, because going out needs it.
+  /// The smallest clean book takes none, because going out needs one and the
+  /// larger books have more room.
   static int _wildRoom(
     Player bot,
+    _GroupedHand hand,
     List<List<PlayingCard>> groups,
     List<PlayingCard> additions,
   ) {
-    final keptClean = bot.melds.where((meld) => meld.isClean).lastOrNull;
+    int finalSize(Meld meld) =>
+        meld.cards.length + (hand.naturals[meld.rank]?.length ?? 0);
+
+    final cleanBooks = bot.melds.where((meld) => meld.isClean).toList()
+      ..sort((a, b) => finalSize(a).compareTo(finalSize(b)));
+    final keptClean = cleanBooks.firstOrNull;
     var room = 0;
     for (final meld in bot.melds) {
       if (!identical(meld, keptClean)) {
@@ -108,6 +116,8 @@ class PileExit {
   }
 
   /// Dirty piles first, nearest a book first, then the shortest natural pile.
+  /// Clean books come last, largest first, so the one [_wildRoom] keeps stays
+  /// clean.
   static int _wildTarget(Player bot, PlayingCard wild) {
     var best = -1;
     var bestScore = 0;
@@ -120,8 +130,8 @@ class PileExit {
       final size = meld.cards.length;
       final dirty = _wilds(meld.cards) > 0;
       final score = !dirty
-          ? (meld.isBook ? 1 : 20 - size)
-          : (meld.isBook ? 40 : 100 + size);
+          ? (meld.isBook ? size : 40 - size)
+          : (meld.isBook ? 50 : 100 + size);
       if (score > bestScore) {
         best = i;
         bestScore = score;
